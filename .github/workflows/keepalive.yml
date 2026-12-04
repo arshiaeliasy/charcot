@@ -1,0 +1,67 @@
+# ============================================================
+#  شارکوت | Charcot — نگهبان پایگاه‌داده
+# ------------------------------------------------------------
+#  چرا این فایل؟
+#  پروژه‌های رایگان Supabase اگر چند روز هیچ درخواستی نگیرند،
+#  «خواب» می‌روند. این کارِ خودکار هر دو روز یک درخواست بی‌خطر
+#  به دیتابیس می‌فرستد تا سایت همیشه بیدار بماند — بدون اینکه
+#  لازم باشد لپ‌تاپ یا سرور تو روشن باشد.
+#
+#  نیازی به تنظیم هیچ چیزی نیست: آدرس و کلید عمومی از همان
+#  فایل js/config.js خوانده می‌شود (کلید عمومی از قبل در سایت
+#  منتشر شده و محرمانه نیست).
+# ============================================================
+name: نگهبان پایگاه‌داده شارکوت
+
+on:
+  schedule:
+    # هر دو روز، ساعت ۰۳:۰۰ به وقت جهانی
+    - cron: '0 3 */2 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    name: بیدار نگه داشتن Supabase
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: دریافت فایل‌های مخزن
+        uses: actions/checkout@v4
+
+      - name: ارسال یک درخواست سبک به Supabase
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+
+          const source = fs.readFileSync('js/config.js', 'utf8');
+          const url = (source.match(/url:\s*['"]([^'"]+)['"]/) || [])[1];
+          const key = (source.match(/anonKey:\s*['"]([^'"]+)['"]/) || [])[1];
+
+          if (!url || !key) {
+            console.error('آدرس یا کلید Supabase در js/config.js پیدا نشد؛ تنظیمات سایت را بررسی کن.');
+            process.exit(1);
+          }
+
+          const endpoint = url.replace(/\/+$/, '') + '/rest/v1/site_settings?select=key&limit=1';
+          const started = Date.now();
+
+          fetch(endpoint, { headers: { apikey: key, Authorization: 'Bearer ' + key } })
+            .then(async (response) => {
+              const text = await response.text();
+              const ms = Date.now() - started;
+              console.log(`پاسخ Supabase: ${response.status} در ${ms} میلی‌ثانیه`);
+              console.log(text.slice(0, 200));
+              if (!response.ok) {
+                throw new Error('پاسخ ناموفق بود: ' + response.status);
+              }
+              console.log('✅ دیتابیس بیدار و سالم است.');
+            })
+            .catch((error) => {
+              console.error('❌ اتصال به Supabase ناموفق:', error.message);
+              process.exit(1);
+            });
+          NODE
