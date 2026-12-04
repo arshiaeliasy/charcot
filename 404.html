@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, follow">
+    <title>صفحه پیدا نشد | شارکوت</title>
+    <meta name="description" content="این صفحه در شارکوت پیدا نشد. از صفحهٔ اصلی یا جست‌وجو ادامه بده.">
+    <meta name="theme-color" content="#07161B">
+    <link rel="icon" href="img/favicon-32.png" sizes="32x32">
+    <link rel="icon" href="favicon.ico" sizes="any">
+    <link rel="apple-touch-icon" href="img/favicon-180.png">
+    <link rel="preload" href="fonts/vazirmatn-arabic-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="fonts/vazirmatn-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="css/style.css">
+    <script>
+        try {
+            var theme = localStorage.getItem('charcot-theme');
+            if (!theme && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+                theme = 'light';
+            }
+            theme = theme || 'dark';
+            document.documentElement.setAttribute('data-theme', theme);
+            var bar = getComputedStyle(document.documentElement).getPropertyValue('--theme-color');
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', (bar && bar.trim()) ? bar.trim() : (theme === 'light' ? '#F1F7F9' : '#07161B'));
+        } catch (e) { /* ignore */ }
+    </script>
+</head>
+<body>
+
+    <header class="site-header">
+        <a href="index.html" class="logo-area">
+            <img src="img/logo-96.png" alt="لوگوی شارکوت" class="logo-img" width="46" height="46">
+            <div class="logo-text">
+                <div class="brand-name">شارکوت | Charcot</div>
+                <span>صفحه پیدا نشد</span>
+            </div>
+        </a>
+
+        <nav class="main-nav" id="mainNav" aria-label="منوی اصلی">
+            <a href="basic-sciences.html">علوم پایه</a>
+            <a href="pathophysiology.html">فیزیوپاتولوژی</a>
+            <a href="externship.html">استاجری</a>
+            <a href="pre-internship.html">پره انترنی</a>
+            <a href="internship.html">اینترنی</a>
+            <a href="clinical-cases.html">کیس‌های بالینی</a>
+            <a href="clinical-notes.html">یادداشت‌ها</a>
+            <a href="about-us.html">درباره ما</a>
+        </nav>
+
+        <div class="header-actions">
+            <button class="icon-btn" id="searchBtn" type="button" aria-label="جستجو" title="جستجو (Ctrl+K)">🔍</button>
+            <button class="icon-btn" id="themeBtn" type="button" aria-label="تغییر تم" title="حالت روشن">☀️</button>
+            <button class="icon-btn hamburger" id="menuBtn" type="button" aria-label="باز کردن منو" aria-expanded="false" aria-controls="mainNav">☰</button>
+        </div>
+    </header>
+
+    <nav class="crumbs" aria-label="مسیر صفحه">
+        <a href="index.html">صفحه اصلی</a>
+        <span class="sep">›</span>
+        <strong>صفحه پیدا نشد</strong>
+    </nav>
+
+    <main class="content-container">
+        <style>
+            .notfound {
+                max-width: 720px;
+                margin: 40px auto 60px;
+                padding: 28px 24px;
+                text-align: center;
+                background: var(--bg-card);
+                border: 1px solid var(--border-color);
+                border-radius: var(--radius-lg);
+            }
+
+            .notfound-code {
+                display: block;
+                font-size: 4.5rem;
+                font-weight: 800;
+                line-height: 1;
+                letter-spacing: 2px;
+                background: linear-gradient(135deg, var(--accent-teal), var(--accent-primary));
+                -webkit-background-clip: text;
+                background-clip: text;
+                color: transparent;
+                margin-bottom: 10px;
+            }
+
+            .notfound h1 {
+                margin: 0 0 10px;
+                font-size: 1.35rem;
+                color: var(--text-main);
+            }
+
+            .notfound p {
+                margin: 0 0 22px;
+                color: var(--text-muted);
+                line-height: 1.9;
+            }
+
+            .notfound-actions {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 10px;
+                justify-content: center;
+                margin-bottom: 26px;
+            }
+
+            .notfound-links {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+                gap: 10px;
+                margin: 0;
+                padding: 0;
+                list-style: none;
+                text-align: start;
+            }
+
+            .notfound-links a {
+                display: block;
+                padding: 11px 13px;
+                font-size: 0.9rem;
+                color: var(--text-main);
+                text-decoration: none;
+                background: var(--inset-bg);
+                border: 1px solid var(--border-color);
+                border-radius: var(--radius-md);
+                transition: var(--transition);
+            }
+
+            .notfound-links a:hover,
+            .notfound-links a:focus-visible {
+                border-color: var(--accent-teal);
+                background: var(--bg-card-hover);
+            }
+        </style>
+
+        <div class="notfound">
+            <span class="notfound-code" aria-hidden="true">۴۰۴</span>
+            <h1>این صفحه پیدا نشد</h1>
+            <p>
+                ممکن است نشانی را اشتباه تایپ کرده باشی، یا این بخش جابه‌جا شده باشد.
+                نگران نباش؛ از اینجا مسیرت را پیدا کن.
+            </p>
+
+            <div class="notfound-actions">
+                <a class="btn btn-primary" href="index.html">🏠 بازگشت به صفحهٔ اصلی</a>
+                <button class="btn btn-ghost" id="notfoundSearch" type="button">🔍 جست‌وجو در همهٔ مطالب</button>
+            </div>
+
+            <ul class="notfound-links">
+                <li><a href="basic-sciences.html">🧬 علوم پایه</a></li>
+                <li><a href="pathophysiology.html">🔬 فیزیوپاتولوژی</a></li>
+                <li><a href="pre-internship.html">📝 پره‌انترنی</a></li>
+                <li><a href="externship.html">🏥 استاجری</a></li>
+                <li><a href="internship.html">🩺 اینترنی</a></li>
+                <li><a href="clinical-cases.html">🧠 کیس‌های بالینی</a></li>
+                <li><a href="clinical-notes.html">📝 یادداشت‌های بالینی</a></li>
+                <li><a href="about-us.html">ℹ️ دربارهٔ شارکوت</a></li>
+            </ul>
+        </div>
+    </main>
+
+    <footer>
+        <div class="footer-grid">
+            <div class="footer-col">
+                <div class="footer-brand">
+                    <img src="img/logo-96.png" alt="لوگوی شارکوت" loading="lazy" width="38" height="38">
+                    <strong>شارکوت | Charcot</strong>
+                </div>
+                <p data-cms="footer.about">پلتفرم هوشمند یادگیری و پژوهش ویژه دانشجویان پزشکی؛ از علوم پایه تا کارورزی بالینی.</p>
+            </div>
+
+            <div class="footer-col">
+                <h4>بخش‌های آموزشی</h4>
+                <ul class="footer-links">
+                    <li><a href="basic-sciences.html">علوم پایه</a></li>
+                    <li><a href="pathophysiology.html">فیزیوپاتولوژی</a></li>
+                    <li><a href="externship.html">استاجری</a></li>
+                    <li><a href="pre-internship.html">پره انترنی</a></li>
+                    <li><a href="internship.html">اینترنی</a></li>
+                </ul>
+            </div>
+
+            <div class="footer-col">
+                <h4>دسترسی سریع</h4>
+                <ul class="footer-links">
+                    <li><a href="clinical-cases.html">کیس‌های بالینی</a></li>
+                    <li><a href="clinical-notes.html">یادداشت‌ها</a></li>
+                    <li><a href="about-us.html">درباره ما</a></li>
+                    <li><a href="index.html#auth">ورود و ثبت‌نام</a></li>
+                    <li><a href="index.html#sections">بخش‌های سایت</a></li>
+                </ul>
+            </div>
+
+            <div class="footer-col">
+                <h4>ورود با موبایل</h4>
+                <div class="footer-qr">
+                    <div class="qr-container">
+                        <img src="img/qr.svg" alt="کد QR شارکوت" loading="lazy" width="100" height="100">
+                    </div>
+                    <p>کد QR را اسکن کن تا مستقیم وارد سایت شوی.</p>
+                </div>
+            </div>
+        </div>
+
+            <div class="site-disclaimer" role="note">
+                <span class="sd-icon" aria-hidden="true">ℹ️</span>
+                <p><strong>یادآوری آموزشی:</strong> همهٔ مطالب این سایت با هدف <em>یادگیری و مرور</em> گردآوری شده است و جایگزین قضاوت بالینی، معاینهٔ بیمار یا دستور پزشک نیست. تصمیم درمانی تنها بر عهدهٔ کادر درمان و بر پایهٔ شرایط هر بیمار است.</p>
+            </div>
+
+
+        <div class="footer-bottom">
+            <span class="fb-tag" data-cms="footer.tagline">Educate • Research • Inspire</span>
+            <span data-cms="footer.copyright">&copy; 2026 شارکوت (Charcot) — همه حقوق محفوظ است.</span>
+        </div>
+    </footer>
+
+        <script src="js/config.js"></script>
+    <script src="js/supabase-lite.js"></script>
+    <script src="js/charcot-api.js"></script>
+    <script src="js/site-content.js"></script>
+<script src="js/main.js"></script>
+    <script>
+        // باز کردن جست‌وجوی سراسری از دکمهٔ صفحهٔ ۴۰۴
+        (function () {
+            var btn = document.getElementById('notfoundSearch');
+            if (!btn) return;
+            btn.addEventListener('click', function () {
+                var searchBtn = document.getElementById('searchBtn');
+                if (searchBtn) searchBtn.click();
+                else window.location.href = 'index.html#sections';
+            });
+        })();
+    </script>
+</body>
+</html>

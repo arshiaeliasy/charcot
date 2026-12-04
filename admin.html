@@ -25,6 +25,7 @@
     <link rel="apple-touch-icon" href="img/favicon-180.png">
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="css/panel.css">
+    <link rel="stylesheet" href="css/study.css">
     <script>
         try {
             var theme = localStorage.getItem('charcot-theme');
@@ -109,6 +110,8 @@
     <div class="dash-tabs" role="tablist" aria-label="بخش‌های پنل مدیریت">
         <button class="dash-tab active" type="button" role="tab" aria-selected="true" data-tab="overview" aria-controls="panel-overview" id="tab-overview">نمای کلی</button>
         <button class="dash-tab" type="button" role="tab" aria-selected="false" data-tab="content" aria-controls="panel-content" id="tab-content">محتوای بخش‌ها</button>
+        <button class="dash-tab" type="button" role="tab" aria-selected="false" data-tab="study" aria-controls="panel-study" id="tab-study">محتوای یادگیری</button>
+        <button class="dash-tab" type="button" role="tab" aria-selected="false" data-tab="views" aria-controls="panel-views" id="tab-views">آمار بازدید</button>
         <button class="dash-tab" type="button" role="tab" aria-selected="false" data-tab="users" aria-controls="panel-users" id="tab-users">کاربران</button>
         <button class="dash-tab" type="button" role="tab" aria-selected="false" data-tab="settings" aria-controls="panel-settings" id="tab-settings">تنظیمات سایت</button>
         <button class="dash-tab" type="button" role="tab" aria-selected="false" data-tab="security" aria-controls="panel-security" id="tab-security">امنیت و بازیابی</button>
@@ -262,6 +265,136 @@
                         <span aria-hidden="true">📄</span>
                         <p>این بخش هنوز مطلبی ندارد. با «افزودن مطلب تازه» شروع کن.</p>
                     </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ---------- محتوای یادگیری (آزمون، فلش‌کارت، واژه‌نامه) ---------- -->
+        <section class="dash-panel hidden" role="tabpanel" id="panel-study" aria-labelledby="tab-study" data-panel="study">
+            <div class="dash-card">
+                <div class="dash-card-head">
+                    <h2>بستهٔ یادگیری</h2>
+                </div>
+                <div class="dash-card-body">
+                    <p class="notice" id="studyNotice" role="status" hidden></p>
+                    <p class="hint">
+                        این بخش سؤال‌های آزمون، فلش‌کارت‌ها و واژه‌نامه را مدیریت می‌کند. کاربران در صفحه‌های سایت همین محتوا را می‌بینند.
+                        اگر تازه بخش یادگیری را فعال کرده‌ای، با دکمهٔ زیر محتوای اولیه را وارد کن.
+                    </p>
+                    <div class="form-actions">
+                        <button class="btn btn-primary" id="studyImportBtn" type="button">⬇️ وارد کردن بستهٔ یادگیری</button>
+                        <button class="btn btn-ghost" id="studyReloadBtn" type="button">🔄 بارگذاری دوباره</button>
+                    </div>
+                    <div class="dash-grid dash-grid-4" id="studyCounts"></div>
+                </div>
+            </div>
+
+            <div class="dash-card">
+                <div class="dash-card-head">
+                    <h2>🧠 بانک سؤال چهارگزینه‌ای</h2>
+                    <div class="dash-card-actions">
+                        <button class="btn btn-primary" id="quizAddBtn" type="button">＋ سؤال جدید</button>
+                    </div>
+                </div>
+                <div class="dash-card-body">
+                    <div class="field" style="max-width: 320px">
+                        <label for="quizPageFilter">نمایش سؤال‌های صفحه</label>
+                        <select id="quizPageFilter"></select>
+                    </div>
+                    <div class="table-wrap" id="quizTableWrap" hidden>
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">صفحه</th>
+                                    <th scope="col">سؤال</th>
+                                    <th scope="col">پاسخ</th>
+                                    <th scope="col">سطح</th>
+                                    <th scope="col">وضعیت</th>
+                                    <th scope="col">عملیات</th>
+                                </tr>
+                            </thead>
+                            <tbody id="quizTableBody"></tbody>
+                        </table>
+                    </div>
+                    <p class="empty-state" id="quizEmpty" hidden>هنوز سؤالی ثبت نشده است. با «＋ سؤال جدید» شروع کن یا بستهٔ یادگیری را وارد کن.</p>
+                </div>
+            </div>
+
+            <div class="dash-card">
+                <div class="dash-card-head">
+                    <h2>🃏 فلش‌کارت‌ها</h2>
+                    <div class="dash-card-actions">
+                        <button class="btn btn-primary" id="cardAddBtn" type="button">＋ فلش‌کارت جدید</button>
+                    </div>
+                </div>
+                <div class="dash-card-body">
+                    <div class="table-wrap" id="cardTableWrap" hidden>
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">صفحه</th>
+                                    <th scope="col">روی کارت</th>
+                                    <th scope="col">پشت کارت</th>
+                                    <th scope="col">وضعیت</th>
+                                    <th scope="col">عملیات</th>
+                                </tr>
+                            </thead>
+                            <tbody id="cardTableBody"></tbody>
+                        </table>
+                    </div>
+                    <p class="empty-state" id="cardEmpty" hidden>هنوز فلش‌کارتی ثبت نشده است.</p>
+                </div>
+            </div>
+
+            <div class="dash-card">
+                <div class="dash-card-head">
+                    <h2>📖 واژه‌نامهٔ پزشکی</h2>
+                    <div class="dash-card-actions">
+                        <button class="btn btn-primary" id="termAddBtn" type="button">＋ واژهٔ جدید</button>
+                    </div>
+                </div>
+                <div class="dash-card-body">
+                    <div class="table-wrap" id="termTableWrap" hidden>
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">انگلیسی</th>
+                                    <th scope="col">فارسی</th>
+                                    <th scope="col">تعریف</th>
+                                    <th scope="col">دسته</th>
+                                    <th scope="col">عملیات</th>
+                                </tr>
+                            </thead>
+                            <tbody id="termTableBody"></tbody>
+                        </table>
+                    </div>
+                    <p class="empty-state" id="termEmpty" hidden>هنوز واژه‌ای ثبت نشده است.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- ---------- آمار بازدید ---------- -->
+        <section class="dash-panel hidden" role="tabpanel" id="panel-views" aria-labelledby="tab-views" data-panel="views">
+            <div class="dash-card">
+                <div class="dash-card-head">
+                    <h2>📈 آمار بازدید سایت</h2>
+                </div>
+                <div class="dash-card-body">
+                    <p class="notice" id="viewsNotice" role="status" hidden></p>
+                    <div class="dash-grid dash-grid-3" id="viewsCounts"></div>
+                    <h3 class="sub-title">پربازدیدترین صفحه‌ها (۳۰ روز اخیر)</h3>
+                    <div class="table-wrap" id="viewsPagesWrap" hidden>
+                        <table class="data-table">
+                            <thead>
+                                <tr><th scope="col">صفحه</th><th scope="col">بازدید</th></tr>
+                            </thead>
+                            <tbody id="viewsPagesBody"></tbody>
+                        </table>
+                    </div>
+                    <p class="empty-state" id="viewsEmpty" hidden>هنوز بازدیدی ثبت نشده است. آمار از اولین بازدید کاربران پس از فعال‌سازی جمع می‌شود.</p>
+                    <h3 class="sub-title">روند روزانه</h3>
+                    <div id="viewsSeries"></div>
+                    <p class="hint">آمار بدون هیچ دادهٔ شخصی، بدون کوکی و بدون سرویس خارجی ثبت می‌شود؛ فقط شمار بازدید هر صفحه و هر روز.</p>
                 </div>
             </div>
         </section>
@@ -661,6 +794,20 @@
         <div class="modal-foot">
             <button class="btn btn-danger" type="button" id="confirmOk">بله، انجام بده</button>
             <button class="btn btn-ghost" type="button" id="confirmCancel">انصراف</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-backdrop" id="studyModal" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="studyModalTitle">
+        <div class="modal-head">
+            <h2 id="studyModalTitle">ویرایش</h2>
+            <button class="icon-btn" id="studyModalClose" type="button" aria-label="بستن پنجره">✕</button>
+        </div>
+        <div class="modal-body" id="studyModalBody"></div>
+        <div class="modal-foot">
+            <button class="btn btn-primary" id="studyModalSave" type="button">💾 ذخیره</button>
+            <button class="btn btn-ghost" id="studyModalCancel" type="button">انصراف</button>
         </div>
     </div>
 </div>

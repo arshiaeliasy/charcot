@@ -1,4 +1,4 @@
-﻿# ============================================================
+# ============================================================
 #  تنظیمات انتشار روی GitHub Pages
 # ------------------------------------------------------------
 #  این فایل باعث می‌شود GitHub Pages فقط «فایل‌های سایت» را منتشر کند
@@ -31,6 +31,7 @@ exclude:
   - .gitignore
   # --- اسکیمای دیتابیس فقط در Supabase اجرا می‌شود ---
   - supabase/schema.sql
+  - supabase/schema-study.sql
   # --- مستندات توسعه ---
   - README.md
   - BACKEND.md
@@ -39,5 +40,7 @@ exclude:
   - GITHUB-FILES.md
   - SETUP-SUPABASE.md
   - START-HERE.md
+  - UPGRADE-V2.md
+  - UPLOAD-README.md
   - js/config.example.js
   - .vscode

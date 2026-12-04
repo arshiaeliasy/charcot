@@ -28,6 +28,7 @@
     <link rel="preload" href="fonts/vazirmatn-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="css/panel.css">
+    <link rel="stylesheet" href="css/study.css">
     <!-- جلوگیری از پرش تم هنگام بارگذاری + همخوان کردن رنگ نوار مرورگر -->
     <script>
         try {
@@ -78,6 +79,10 @@
         <!-- ================= تبهای پنل ================= -->
         <nav class="dash-tabs" id="dashTabs" role="tablist" aria-label="بخشهای پنل کاربری" hidden>
             <button class="dash-tab" id="tabOverview" type="button" role="tab" aria-selected="true" aria-controls="viewOverview" data-view="overview">🏠 نمای کلی</button>
+            <button class="dash-tab" id="tabProgress" type="button" role="tab" aria-selected="false" aria-controls="viewProgress" data-view="progress" tabindex="-1">📊 پیشرفت مطالعه</button>
+            <button class="dash-tab" id="tabQuiz" type="button" role="tab" aria-selected="false" aria-controls="viewQuiz" data-view="quiz" tabindex="-1">🧠 آزمون‌ها</button>
+            <button class="dash-tab" id="tabCards" type="button" role="tab" aria-selected="false" aria-controls="viewCards" data-view="cards" tabindex="-1">🃏 فلش‌کارت‌ها</button>
+            <button class="dash-tab" id="tabNotes" type="button" role="tab" aria-selected="false" aria-controls="viewNotes" data-view="notes" tabindex="-1">📝 یادداشت‌ها</button>
             <button class="dash-tab" id="tabProfile" type="button" role="tab" aria-selected="false" aria-controls="viewProfile" data-view="profile" tabindex="-1">👤 پروفایل</button>
             <button class="dash-tab" id="tabPassword" type="button" role="tab" aria-selected="false" aria-controls="viewPassword" data-view="password" tabindex="-1">🔑 رمز عبور</button>
             <button class="dash-tab" id="tabBookmarks" type="button" role="tab" aria-selected="false" aria-controls="viewBookmarks" data-view="bookmarks" tabindex="-1">🔖 نشانشدهها</button>
@@ -303,6 +308,123 @@
                         <div class="form-actions">
                             <button class="btn btn-danger" id="deleteAccountBtn" type="button">حذف حساب کاربری</button>
                         </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ================= پیشرفت مطالعه ================= -->
+            <section class="dash-panel" id="viewProgress" role="tabpanel" aria-labelledby="tabProgress" tabindex="0" hidden>
+                <div class="dash-card">
+                    <div class="dash-card-head">
+                        <h2>📊 پیشرفت مطالعه</h2>
+                    </div>
+                    <div class="dash-card-body">
+                        <p class="alert alert-error" id="progressError" role="alert" hidden></p>
+                        <div class="dash-grid dash-grid-3">
+                            <div class="stat-box">
+                                <span class="stat-value" id="prOverall">۰٪</span>
+                                <span class="stat-label">پیشرفت کل</span>
+                            </div>
+                            <div class="stat-box">
+                                <span class="stat-value" id="prRead">۰ / ۰</span>
+                                <span class="stat-label">مطلب خوانده‌شده</span>
+                            </div>
+                            <div class="stat-box">
+                                <span class="stat-value" id="prStreak">۰</span>
+                                <span class="stat-label">روز مطالعهٔ پشت‌سرهم</span>
+                            </div>
+                        </div>
+
+                        <div id="prContinue"></div>
+
+                        <h3 class="sub-title">پیشرفت هر بخش</h3>
+                        <div id="prPages"></div>
+                        <p class="empty-state" id="prEmpty" hidden>هنوز مطلبی را علامت «خواندم» نزده‌ای. در هر بخش، بالای مطلب دکمهٔ «✅ خواندم» را بزن.</p>
+                        <p class="hint">پیشرفت فقط برای حساب خودت ذخیره می‌شود و هیچ‌کس دیگری آن را نمی‌بیند.</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ================= آزمون‌ها ================= -->
+            <section class="dash-panel" id="viewQuiz" role="tabpanel" aria-labelledby="tabQuiz" tabindex="0" hidden>
+                <div class="dash-card">
+                    <div class="dash-card-head">
+                        <h2>🧠 کارنامهٔ آزمون‌ها</h2>
+                    </div>
+                    <div class="dash-card-body">
+                        <p class="alert alert-error" id="quizError" role="alert" hidden></p>
+                        <div class="dash-grid dash-grid-3">
+                            <div class="stat-box">
+                                <span class="stat-value" id="qzPercent">۰٪</span>
+                                <span class="stat-label">درصد پاسخ درست</span>
+                            </div>
+                            <div class="stat-box">
+                                <span class="stat-value" id="qzCorrect">۰</span>
+                                <span class="stat-label">سؤال درست</span>
+                            </div>
+                            <div class="stat-box">
+                                <span class="stat-value" id="qzAttempted">۰</span>
+                                <span class="stat-label">پاسخ ثبت‌شده</span>
+                            </div>
+                        </div>
+                        <p class="hint">برای آزمون دادن، در هر بخش روی «🧠 آزمون این بخش» بزن. نتیجه‌ها خودکار همین‌جا ثبت می‌شوند.</p>
+                        <h3 class="sub-title">آخرین پاسخ‌ها</h3>
+                        <div class="table-wrap" id="qzTableWrap" hidden>
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">تاریخ</th>
+                                        <th scope="col">سؤال</th>
+                                        <th scope="col">نتیجه</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="qzTableBody"></tbody>
+                            </table>
+                        </div>
+                        <p class="empty-state" id="qzEmpty" hidden>هنوز در هیچ آزمونی شرکت نکرده‌ای.</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ================= فلش‌کارت‌ها ================= -->
+            <section class="dash-panel" id="viewCards" role="tabpanel" aria-labelledby="tabCards" tabindex="0" hidden>
+                <div class="dash-card">
+                    <div class="dash-card-head">
+                        <h2>🃏 مرور فلش‌کارت‌ها</h2>
+                    </div>
+                    <div class="dash-card-body">
+                        <p class="alert alert-error" id="cardsError" role="alert" hidden></p>
+                        <div class="dash-grid dash-grid-3">
+                            <div class="stat-box">
+                                <span class="stat-value" id="cdTotal">۰</span>
+                                <span class="stat-label">کل فلش‌کارت‌ها</span>
+                            </div>
+                            <div class="stat-box">
+                                <span class="stat-value" id="cdDue">۰</span>
+                                <span class="stat-label">مرور امروز</span>
+                            </div>
+                            <div class="stat-box">
+                                <span class="stat-value" id="cdNew">۰</span>
+                                <span class="stat-label">کارت تازه</span>
+                            </div>
+                        </div>
+                        <div id="cardsReview"></div>
+                        <p class="hint">کارت‌ها بر اساس تکرار فاصله‌دار (لایتنر) زمان‌بندی می‌شوند: کارت سخت فردا و کارت آسان چند هفته بعد برمی‌گردد.</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ================= یادداشت‌ها ================= -->
+            <section class="dash-panel" id="viewNotes" role="tabpanel" aria-labelledby="tabNotes" tabindex="0" hidden>
+                <div class="dash-card">
+                    <div class="dash-card-head">
+                        <h2>📝 یادداشت‌های من</h2>
+                    </div>
+                    <div class="dash-card-body">
+                        <p class="alert alert-error" id="notesError" role="alert" hidden></p>
+                        <p class="hint">در هر مطلب می‌توانی جمله‌ای را انتخاب کنی و روی آن یادداشت بنویسی؛ همهٔ یادداشت‌ها اینجا جمع می‌شوند.</p>
+                        <div id="notesList"></div>
+                        <p class="empty-state" id="notesEmpty" hidden>هنوز یادداشتی ننوشته‌ای.</p>
                     </div>
                 </div>
             </section>
