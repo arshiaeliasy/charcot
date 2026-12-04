@@ -456,7 +456,7 @@ a {
     display: none !important;
 }
 
-/* پیام وضعیت سرویس ورود/ثبت‌نام (مثلاً وقتی کتابخانهٔ Supabase لود نمی‌شود) */
+/* پیام وضعیت سرویس ورود/ثبت‌نام (مثلاً وقتی سرور سایت در دسترس نیست) */
 .auth-notice {
     border: 1px solid var(--border-color);
     border-inline-start: 4px solid var(--accent-teal);
@@ -2205,4 +2205,114 @@ kbd {
     font-size: 0.78rem;
     line-height: 1.7;
     direction: ltr;
+}
+
+/* ============================================================
+   بک‌اند شارکوت: خطاهای فرم، نشان‌کردن بخش‌ها و نوار اطلاعیه
+   ============================================================ */
+
+/* خطای هر فیلد فرم (از پاسخ اعتبارسنجی سرور) */
+.field-error {
+    display: block;
+    margin-top: 6px;
+    font-size: 0.78rem;
+    line-height: 1.7;
+    color: var(--danger-ink);
+}
+
+.form-group input[aria-invalid="true"],
+.field input[aria-invalid="true"] {
+    border-color: var(--danger-ink);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger-ink) 16%, transparent);
+}
+
+/* دکمه‌های پنل کاربری در جعبهٔ خوش‌آمد */
+.profile-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 14px;
+}
+
+.profile-actions .submit-btn,
+.profile-actions .logout-btn {
+    margin: 0;
+    flex: 1 1 auto;
+    text-align: center;
+    text-decoration: none;
+}
+
+a.profile-link {
+    display: inline-block;
+    line-height: 1.6;
+}
+
+/* دکمهٔ ذخیرهٔ بخش (نشان‌کردن) در سربرگ آکاردئون */
+.bm-btn {
+    margin-inline-start: auto;
+    background: transparent;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    color: var(--text-muted);
+    font-size: 1rem;
+    line-height: 1;
+    padding: 4px 9px;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.bm-btn:hover,
+.bm-btn:focus-visible {
+    color: var(--accent-ink);
+    border-color: var(--accent-ink);
+    background-color: var(--hover-teal-bg);
+}
+
+.bm-btn[aria-pressed="true"] {
+    color: var(--accent-ink);
+    border-color: var(--accent-ink);
+    font-weight: 700;
+}
+
+.bm-btn[disabled] {
+    opacity: 0.55;
+    cursor: progress;
+}
+
+/* نوار اطلاعیهٔ سایت (از پنل ادمین) */
+.site-announce {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 10px 18px;
+    text-align: center;
+    font-size: 0.86rem;
+    line-height: 1.8;
+    color: var(--text-main);
+    background-color: var(--hover-teal-bg);
+    border-bottom: 1px solid var(--border-color);
+}
+
+.site-announce.warn {
+    background-color: color-mix(in srgb, var(--danger-ink) 14%, transparent);
+}
+
+.site-announce.success {
+    background-color: color-mix(in srgb, var(--accent-ink) 16%, transparent);
+}
+
+.site-announce a {
+    color: var(--accent-ink);
+    font-weight: 700;
+    text-decoration: none;
+    border-bottom: 1px solid currentColor;
+}
+
+@media print {
+    .bm-btn,
+    .site-announce {
+        display: none !important;
+    }
 }

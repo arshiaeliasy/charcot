@@ -15,6 +15,10 @@
   ۵) منوی اصلی: همان ۸ لینک در همهٔ صفحه‌ها
   ۶) اکشن‌های هدر: جستجو/تم/منو در همهٔ صفحه‌ها
   ۷) پنجرهٔ جستجو و عناصر مشترک جاوااسکریپت
+
+توجه: دو صفحهٔ داخلی `admin.html` و `panel.html` داشبورد مستقل‌اند
+(noindex) و از قالب عمومی سایت پیروی نمی‌کنند؛ برای آن‌ها فقط
+الزام‌های عمومی (یک h1، استایل‌ها، noindex و نبود لینک در منو) بررسی می‌شود.
 """
 
 import glob
@@ -31,7 +35,10 @@ except Exception:
 
 PROBLEMS = []
 NOTES = []
-pages = sorted(p for p in glob.glob("*.html") if not p.startswith("_"))
+# صفحه‌های داخلی (داشبورد) که قالب عمومی سایت را ندارند
+INTERNAL = {"admin.html", "panel.html"}
+all_pages = sorted(p for p in glob.glob("*.html") if not p.startswith("_"))
+pages = [p for p in all_pages if p not in INTERNAL]
 
 
 def read(p):
@@ -146,7 +153,7 @@ for label, needle in RUNTIME.items():
     if needle not in main_js:
         PROBLEMS.append("js/main.js: %s ساخته نمی‌شود (%s)" % (label, needle))
 
-for f in pages:
+for f in all_pages:
     s = read(f)
     if 'href="css/style.css"' not in s:
         PROBLEMS.append("%s: استایل مشترک لینک نشده" % f)
@@ -154,12 +161,22 @@ for f in pages:
         PROBLEMS.append("%s: js/main.js لینک نشده" % f)
     if s.count("<h1") != 1:
         PROBLEMS.append("%s: باید دقیقاً یک h1 داشته باشد" % f)
+    if f in INTERNAL:
+        # داشبوردها: استایل پنل، noindex و نبود لینک در منوی عمومی سایت
+        if 'href="css/panel.css"' not in s:
+            PROBLEMS.append("%s: css/panel.css لینک نشده" % f)
+        if 'name="robots"' not in s or 'noindex' not in s:
+            PROBLEMS.append("%s: باید noindex باشد" % f)
+        if 'class="main-nav"' in s:
+            PROBLEMS.append("%s: نباید منوی عمومی سایت را داشته باشد" % f)
+        continue
     if 'class="site-header"' not in s:
         PROBLEMS.append("%s: هدر مشترک نیست" % f)
     # صفحهٔ اصلی breadcrumb ندارد (خودش ریشه است)؛ بقیه باید داشته باشند
     if f != "index.html" and 'class="crumbs"' not in s:
         PROBLEMS.append("%s: مسیر صفحه (breadcrumb) ندارد" % f)
 NOTES.append("عناصر زمان اجرا در js/main.js: %d مورد بررسی شد" % len(RUNTIME))
+NOTES.append("صفحه‌های داخلی (داشبورد): %s" % ", ".join(sorted(INTERNAL)))
 
 # ---------- گزارش ----------
 print("صفحه‌های بررسی‌شده: %d" % len(pages))

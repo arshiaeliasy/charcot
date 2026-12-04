@@ -1,0 +1,25 @@
+# ============================================================
+#  Caddy — پروکسی معکوس + گواهی HTTPS خودکار (Let's Encrypt)
+# ------------------------------------------------------------
+#  ۱) دامنه را به IP سرور وصل کن (رکورد A)
+#  ۲) این فایل را در /etc/caddy/Caddyfile بگذار و دامنه را عوض کن
+#  ۳) sudo systemctl reload caddy
+# ============================================================
+
+charcot.example.com {
+    encode gzip
+    reverse_proxy 127.0.0.1:8080 {
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+        header_up Host {host}
+    }
+    header {
+        -Server
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    }
+}
+
+# اگر www را هم می‌خواهی، این بلوک را هم اضافه کن:
+# www.charcot.example.com {
+#     redir https://charcot.example.com{uri} permanent
+# }

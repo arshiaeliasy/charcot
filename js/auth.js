@@ -1,53 +1,34 @@
 /* ============================================================
-   شارکوت | Charcot — احراز هویت (Supabase)
+   شارکوت | Charcot — احراز هویت با بک‌اند اختصاصی سایت
    ------------------------------------------------------------
-   این فایل جای اسکریپت درون‌خطی صفحهٔ اصلی را گرفته است و
-   این کارها را انجام می‌دهد:
-     ۱) بارگذاری کتابخانهٔ supabase-js با چند مسیر جایگزین
-        (اول نسخهٔ خودمیزبان، بعد CDN ها) و پیام خطای روشن
-        در صورت شکست — قبلاً اگر CDN لود نمی‌شد، کل فرم‌ها
-        بی‌صدا از کار می‌افتادند.
-     ۲) ورود، ثبت‌نام، فراموشی رمز و «تعیین رمز عبور جدید»
-        (جریان بازیابی قبلاً نیمه‌کاره بود: لینک ایمیل می‌آمد
-        ولی هیچ فرمی برای گذاشتن رمز تازه وجود نداشت).
-     ۳) ساخت/بازیابی رکورد پروفایل در جدول public.users؛
-        اگر «تأیید ایمیل» روشن باشد و هنگام ثبت‌نام هنوز
-        نشستی وجود نداشته باشد، سیاست RLS اجازهٔ درج نمی‌دهد؛
-        در آن حالت درج به اولین ورود موفق موکول می‌شود.
-     ۴) همگام‌سازی رابط کاربری با onAuthStateChange (ورود/خروج
-        در تب دیگر هم بلافاصله دیده می‌شود).
+   برخلاف نسخهٔ قبلی (که مستقیم با Supabase حرف می‌زد)، همهٔ کارها از
+   طریق API خودِ سایت انجام می‌شود:
+     • ثبت‌نام عضو جدید  →  POST /api/auth/register
+     • ورود (ایمیل یا نام کاربری)  →  POST /api/auth/login
+     • درخواست بازیابی رمز  →  POST /api/auth/forgot
+     • تعیین رمز جدید با لینک یک‌بارمصرف  →  POST /api/auth/reset
+     • خروج  →  POST /api/auth/logout
+   هر حساب ساخته‌شده از این مسیر فقط «عضو» است؛ نقش ادمین فقط از
+   سمت سرور و برای مدیر سایت ساخته می‌شود.
    ============================================================ */
 (function () {
     'use strict';
 
-    /* ---------- پیکربندی ---------- */
-    // کلید anon عمداً عمومی است؛ محافظت واقعی با RLS در supabase/schema.sql انجام می‌شود.
-    var SUPABASE_URL = 'https://jpodptieqiqlcohauyjs.supabase.co';
-    var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Impwb2RwdGllcWlxbGNvaGF1eWpzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAzMzExMDQsImV4cCI6MjEwNTkwNzEwNH0.9sfzf1OIYiBQGd5NDjVVIGZ3tSGG4dwc5IqQpRfoBo0';
-
-    // ۱) js/vendor/supabase.js (اگر خودت فایل را آنجا گذاشته باشی)
-    // ۲) jsdelivr  ۳) unpkg  ۴) مسیر پیش‌فرض jsdelivr
-    var LIB_SOURCES = [
-        'js/vendor/supabase.js',
-        'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js',
-        'https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.js',
-        'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2'
-    ];
-
-    var client = null;
-    var profileChecked = false;
-    var recoveryMode = looksLikeRecovery();
+    var api = window.CharcotAPI;
+    var recoveryToken = readRecoveryToken();
 
     var PANELS = {
         login: 'loginForm',
         register: 'registerForm',
         forgot: 'forgotPasswordForm',
         reset: 'resetPasswordForm',
-        profile: 'userProfile'
+        profile: 'userProfile',
     };
 
     /* ---------- ابزارها ---------- */
-    function $(id) { return document.getElementById(id); }
+    function $(id) {
+        return document.getElementById(id);
+    }
 
     function val(id) {
         var el = $(id);
@@ -88,6 +69,11 @@
         box.setAttribute('role', kind === 'error' ? 'alert' : 'status');
     }
 
+    function hideNotice() {
+        var box = $('authNotice');
+        if (box) box.className = 'auth-notice hidden';
+    }
+
     /* ---------- نمایش پنل‌ها ---------- */
     function showPanel(name) {
         Object.keys(PANELS).forEach(function (key) {
@@ -109,319 +95,270 @@
         }
     }
 
-    function switchTab(type) {
-        showPanel(type === 'register' ? 'register' : 'login');
-    }
-
-    /* ---------- بارگذاری کتابخانه ---------- */
-    function loadScript(src) {
-        return new Promise(function (resolve, reject) {
-            var s = document.createElement('script');
-            s.src = src;
-            s.async = false;
-            s.onload = function () { resolve(src); };
-            s.onerror = function () { s.remove(); reject(new Error('failed: ' + src)); };
-            document.head.appendChild(s);
+    /* ---------- خطاهای فیلدها ---------- */
+    function clearFieldErrors(form) {
+        if (!form) return;
+        form.querySelectorAll('.field-error').forEach(function (el) {
+            el.remove();
+        });
+        form.querySelectorAll('[aria-invalid="true"]').forEach(function (el) {
+            el.removeAttribute('aria-invalid');
         });
     }
 
-    async function loadLibrary() {
-        if (window.supabase && window.supabase.createClient) return;
-        for (var i = 0; i < LIB_SOURCES.length; i++) {
-            try {
-                await loadScript(LIB_SOURCES[i]);
-            } catch (e) {
-                continue; // مسیر بعدی
-            }
-            if (window.supabase && window.supabase.createClient) return;
-        }
-        throw new Error('supabase-js از هیچ مسیری بارگذاری نشد');
+    function showFieldErrors(form, fields) {
+        if (!form || !fields) return;
+        Object.keys(fields).forEach(function (key) {
+            var input = form.querySelector('[name="' + key + '"]');
+            if (!input) return;
+            input.setAttribute('aria-invalid', 'true');
+            var error = document.createElement('div');
+            error.className = 'field-error';
+            error.setAttribute('role', 'alert');
+            error.textContent = fields[key];
+            if (input.parentNode) input.parentNode.appendChild(error);
+        });
+        var first = form.querySelector('[aria-invalid="true"]');
+        if (first && typeof first.focus === 'function') first.focus();
     }
 
-    /* ---------- تشخیص لینک بازیابی رمز ---------- */
-    function looksLikeRecovery() {
-        var s = window.location.hash + window.location.search;
-        return /(^|[#&?])type=recovery/.test(s) || /[#&?]code=/.test(s);
-    }
-
-    function clearRecoveryHash() {
-        if (window.history && window.history.replaceState) {
-            window.history.replaceState(null, '', window.location.pathname + window.location.search);
-        }
-        recoveryMode = false;
-    }
-
-    /* ---------- پروفایل کاربر ---------- */
-    // اگر رکورد پروفایل ساخته نشده باشد (مثلاً چون هنگام ثبت‌نام «تأیید ایمیل»
-    // روشن بوده و نشستی وجود نداشته)، اینجا در اولین ورود ساخته می‌شود.
-    async function ensureProfile(user) {
-        if (!client || !user) return false;
-        var meta = user.user_metadata || {};
-        try {
-            var found = await client.from('users').select('id').eq('id', user.id).maybeSingle();
-            if (found.error) throw found.error;
-            if (found.data) return true;
-
-            var inserted = await client.from('users').insert([{
-                id: user.id,
-                email: user.email,
-                fullname: meta.fullname || null,
-                username: meta.username || null,
-                phone: meta.phone || null,
-                university: meta.university || null
-            }]);
-
-            if (inserted.error) {
-                if (inserted.error.code === '23505') {
-                    toast('نام کاربری یا شمارهٔ تلفن وارد‌شده قبلاً ثبت شده است.', 'error');
-                } else {
-                    console.error('[charcot] خطا در ذخیرهٔ پروفایل:', inserted.error);
-                    toast('ذخیرهٔ پروفایل کامل نشد؛ از پشتیبانی پیگیری کن.', 'error');
-                }
-                return false;
-            }
-            return true;
-        } catch (err) {
-            console.error('[charcot] خطا در بررسی پروفایل:', err);
-            return false;
-        }
-    }
-
-    /* ---------- نشست و رابط کاربری ---------- */
-    async function checkSession() {
-        if (!client) return;
-        var res = await client.auth.getSession();
-        var session = res && res.data ? res.data.session : null;
-
-        if (session && session.user) {
-            var user = session.user;
-            var meta = user.user_metadata || {};
-            setText('welcomeName', meta.fullname || user.email || 'کاربر گرامی');
-
-            var details = 'ایمیل: ' + (user.email || '—');
-            if (meta.username) details += ' • نام کاربری: ' + meta.username;
-            if (meta.university) details += ' • دانشگاه: ' + meta.university;
-            setText('welcomeDetails', details);
-
-            showPanel('profile');
-
-            if (!profileChecked && !recoveryMode) {
-                profileChecked = true;
-                ensureProfile(user);
-            }
+    function reportError(form, err) {
+        var message = api ? api.errorMessage(err) : 'خطایی رخ داد.';
+        if (err && err.fields) showFieldErrors(form, err.fields);
+        if (err && err.code === 'NETWORK') {
+            showNotice(message, 'error');
         } else {
-            showPanel(recoveryMode ? 'reset' : 'login');
+            toast(message, 'error');
         }
     }
 
-    /* ---------- اعتبارسنجی ---------- */
-    var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    /* ---------- لینک بازیابی رمز ----------
+       دو حالت پشتیبانی می‌شود:
+         • بک‌اند Node   →  #reset=TOKEN
+         • Supabase      →  #access_token=...&type=recovery
+                            (که window.__CHARCOT_RECOVERY__ را true می‌کند) */
+    function readRecoveryToken() {
+        if (window.__CHARCOT_RECOVERY__) return 'supabase';
+        var hash = window.location.hash || '';
+        var search = window.location.search || '';
+        var match = hash.match(/reset=([^&]+)/) || search.match(/reset=([^&]+)/);
+        return match ? decodeURIComponent(match[1]) : '';
+    }
+
+    function clearRecoveryToken() {
+        recoveryToken = '';
+        if (window.history && window.history.replaceState) {
+            window.history.replaceState(null, '', window.location.pathname + window.location.search.replace(/[?&]reset=[^&]+/, ''));
+        }
+    }
+
+    /* ---------- اعتبارسنجی سمت مرورگر ---------- */
+    var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
     var USERNAME_RE = /^[A-Za-z0-9._-]{3,30}$/;
     var PHONE_RE = /^09\d{9}$/;
 
-    function validateEmail(email) {
-        if (!email) { toast('لطفاً ایمیل را وارد کنید.', 'error'); return false; }
-        if (!EMAIL_RE.test(email)) { toast('فرمت ایمیل معتبر نیست.', 'error'); return false; }
-        return true;
-    }
-
-    /* ---------- خطاهای Supabase ---------- */
-    function reportAuthError(error, fallback) {
-        var msg = (error && error.message) ? error.message : '';
-        var low = msg.toLowerCase();
-
-        if (low.indexOf('already registered') !== -1 || low.indexOf('already been registered') !== -1) {
-            toast('قبلاً با این ایمیل ثبت‌نام کرده‌ای! از فرم ورود استفاده کن.', 'error');
-            showPanel('login');
-        } else if (error && error.status === 429) {
-            toast('تلاش‌های زیادی انجام شده؛ چند دقیقه بعد دوباره امتحان کن.', 'error');
-        } else if (low.indexOf('password') !== -1) {
-            toast('رمز عبور پذیرفته نشد: ' + msg, 'error');
-        } else if (low.indexOf('email') !== -1 || low.indexOf('invalid') !== -1) {
-            toast('ایمیل معتبر نیست: ' + msg, 'error');
-        } else {
-            toast((fallback || 'خطایی رخ داد') + (msg ? ': ' + msg : ''), 'error');
+    function validateRegister(fields) {
+        var errors = {};
+        if (!fields.fullname || fields.fullname.length < 3) errors.fullname = 'نام و نام خانوادگی را کامل بنویس.';
+        if (!USERNAME_RE.test(fields.username)) {
+            errors.username = 'نام کاربری باید ۳ تا ۳۰ کاراکتر لاتین، رقم، نقطه، خط تیره یا زیرخط باشد.';
         }
+        if (!EMAIL_RE.test(fields.email)) errors.email = 'ایمیل معتبر نیست (مثال: name@mail.com).';
+        if (!PHONE_RE.test(fields.phone)) errors.phone = 'شمارهٔ موبایل باید ۱۱ رقم و با 09 شروع شود.';
+        if (!fields.password || fields.password.length < 8) errors.password = 'رمز عبور باید حداقل ۸ کاراکتر باشد.';
+        if (fields.password !== fields.password_confirm) errors.password_confirm = 'رمز عبور و تکرار آن یکسان نیستند.';
+        return errors;
     }
 
     /* ---------- فرم‌ها ---------- */
-    async function onRegister(e) {
-        e.preventDefault();
-        if (!client) return;
-
+    function onRegister(event) {
+        event.preventDefault();
+        if (!api) return;
+        var form = event.currentTarget;
         var btn = $('regBtn');
-        var form = e.currentTarget;
-        var fullname = val('fullname');
-        var username = val('username');
-        var email = val('regEmail');
-        var phone = val('phone');
-        var university = val('university');
-        var password = $('regPassword') ? $('regPassword').value : '';
-        var confirm = $('regConfirmPassword') ? $('regConfirmPassword').value : '';
+        clearFieldErrors(form);
 
-        if (!fullname) { toast('نام و نام خانوادگی را وارد کن.', 'error'); return; }
-        if (!USERNAME_RE.test(username)) {
-            toast('نام کاربری باید ۳ تا ۳۰ کاراکتر و فقط شامل حروف لاتین، رقم، نقطه، خط تیره یا زیرخط باشد.', 'error');
+        var fields = {
+            fullname: val('fullname'),
+            username: val('username'),
+            email: val('regEmail'),
+            phone: val('phone'),
+            university: val('university'),
+            password: $('regPassword') ? $('regPassword').value : '',
+            password_confirm: $('regConfirmPassword') ? $('regConfirmPassword').value : '',
+        };
+        var errors = validateRegister(fields);
+        if (Object.keys(errors).length) {
+            showFieldErrors(form, errors);
+            toast('چند مورد از فرم را اصلاح کن.', 'error');
             return;
         }
-        if (!validateEmail(email)) return;
-        if (!PHONE_RE.test(phone)) {
-            toast('شمارهٔ موبایل باید ۱۱ رقم و با 09 شروع شود (مثال: 09123456789).', 'error');
-            return;
-        }
-        if (password.length < 6) { toast('رمز عبور باید حداقل ۶ کاراکتر باشد.', 'error'); return; }
-        if (password !== confirm) { toast('رمز عبور و تکرار آن یکسان نیستند.', 'error'); return; }
 
         setBusy(btn, true, 'در حال ثبت‌نام...');
-        try {
-            var res = await client.auth.signUp({
-                email: email,
-                password: password,
-                options: {
-                    data: {
-                        fullname: fullname,
-                        username: username,
-                        phone: phone,
-                        university: university
-                    }
+        api.auth
+            .register(fields)
+            .then(function (data) {
+                if (data && data.needsConfirmation) {
+                    // در Supabase ممکن است «تأیید ایمیل» روشن باشد
+                    toast(data.message || 'ثبت‌نام انجام شد؛ لینک تأیید را از ایمیلت باز کن.', 'success');
+                    if (form.reset) form.reset();
+                    showPanel('login');
+                    return;
                 }
+                toast('ثبت‌نام شما با موفقیت انجام شد! خوش آمدی 🎉', 'success');
+                if (form.reset) form.reset();
+                if (data && data.user) renderUser(data.user);
+            })
+            .catch(function (err) {
+                reportError(form, err);
+                if (err && err.code === 'ALREADY_REGISTERED') showPanel('login');
+            })
+            .then(function () {
+                setBusy(btn, false);
             });
-
-            if (res.error) { reportAuthError(res.error, 'خطا در ثبت‌نام'); return; }
-
-            var user = res.data ? res.data.user : null;
-            // Supabase برای ایمیل تکراری کاربر جعلی با identities خالی برمی‌گرداند
-            if (user && user.identities && user.identities.length === 0) {
-                toast('قبلاً با این ایمیل ثبت‌نام کرده‌ای! وارد حساب خود شو.', 'error');
-                showPanel('login');
-                return;
-            }
-
-            if (res.data && res.data.session) {
-                // «تأیید ایمیل» خاموش است: همین حالا نشست داریم و می‌توانیم پروفایل را بسازیم.
-                var ok = await ensureProfile(user);
-                if (ok) {
-                    toast('ثبت‌نام شما با موفقیت انجام شد!', 'success');
-                    if (form && form.reset) form.reset();
-                    await checkSession();
-                }
-            } else {
-                // «تأیید ایمیل» روشن است: درج پروفایل الان با RLS رد می‌شود؛
-                // به اولین ورود موفق موکول می‌شود (ensureProfile در checkSession).
-                toast('ثبت‌نام انجام شد. برای فعال‌سازی، لینک تأییدی که به ایمیلت فرستادیم را باز کن.', 'success');
-                if (form && form.reset) form.reset();
-                showPanel('login');
-            }
-        } catch (err) {
-            console.error('[charcot] خطای ثبت‌نام:', err);
-            toast('خطایی رخ داد، لطفاً دوباره تلاش کن.', 'error');
-        } finally {
-            setBusy(btn, false);
-        }
     }
 
-    async function onLogin(e) {
-        e.preventDefault();
-        if (!client) return;
-
+    function onLogin(event) {
+        event.preventDefault();
+        if (!api) return;
+        var form = event.currentTarget;
         var btn = $('loginBtn');
-        var email = val('loginEmail');
+        clearFieldErrors(form);
+
+        var identifier = val('loginEmail');
         var password = $('loginPassword') ? $('loginPassword').value : '';
-        if (!validateEmail(email)) return;
-        if (!password) { toast('رمز عبور را وارد کن.', 'error'); return; }
+        var errors = {};
+        if (!identifier) errors.email = 'ایمیل یا نام کاربری را وارد کن.';
+        if (!password) errors.password = 'رمز عبور را وارد کن.';
+        if (Object.keys(errors).length) {
+            showFieldErrors(form, errors);
+            return;
+        }
 
         setBusy(btn, true, 'در حال ورود...');
-        try {
-            var res = await client.auth.signInWithPassword({ email: email, password: password });
-            if (res.error) {
-                var low = (res.error.message || '').toLowerCase();
-                if (low.indexOf('email not confirmed') !== -1) {
-                    toast('ایمیلت هنوز تأیید نشده است؛ لینک تأیید را از ایمیلت باز کن.', 'error');
-                } else {
-                    toast('ایمیل یا رمز عبور نادرست است.', 'error');
-                }
-                return;
-            }
-            toast('ورود با موفقیت انجام شد!', 'success');
-            profileChecked = false;
-            await checkSession();
-        } catch (err) {
-            console.error('[charcot] خطای ورود:', err);
-            toast('خطایی رخ داد، لطفاً دوباره تلاش کن.', 'error');
-        } finally {
-            setBusy(btn, false);
-        }
+        api.auth
+            .login(identifier, password)
+            .then(function (user) {
+                toast('ورود با موفقیت انجام شد!', 'success');
+                if (form.reset) form.reset();
+                renderUser(user);
+            })
+            .catch(function (err) {
+                reportError(form, err);
+            })
+            .then(function () {
+                setBusy(btn, false);
+            });
     }
 
-    async function onForgot(e) {
-        e.preventDefault();
-        if (!client) return;
-
+    function onForgot(event) {
+        event.preventDefault();
+        if (!api) return;
+        var form = event.currentTarget;
         var btn = $('forgotBtn');
-        var form = e.currentTarget;
-        var email = val('forgotEmail');
-        if (!validateEmail(email)) return;
+        clearFieldErrors(form);
+
+        var identifier = val('forgotEmail');
+        if (!identifier) {
+            showFieldErrors(form, { email: 'ایمیل یا نام کاربری را وارد کن.' });
+            return;
+        }
 
         setBusy(btn, true, 'در حال ارسال...');
-        try {
-            var res = await client.auth.resetPasswordForEmail(email, {
-                redirectTo: window.location.origin + window.location.pathname
+        api.auth
+            .forgot(identifier)
+            .then(function (data) {
+                showNotice(
+                    (data && data.message) ||
+                        'اگر این حساب در سایت باشد، درخواست بازیابی ثبت شد. مدیر سایت لینک تعیین رمز را می‌فرستد.',
+                    'success'
+                );
+                if (form.reset) form.reset();
+                showPanel('login');
+            })
+            .catch(function (err) {
+                reportError(form, err);
+            })
+            .then(function () {
+                setBusy(btn, false);
             });
-            if (res.error) { toast('خطا در ارسال ایمیل بازیابی: ' + res.error.message, 'error'); return; }
-            toast('لینک بازیابی رمز عبور به ایمیل شما ارسال شد.', 'success');
-            if (form && form.reset) form.reset();
-            showPanel('login');
-        } catch (err) {
-            console.error('[charcot] خطای بازیابی رمز:', err);
-            toast('خطایی رخ داد، لطفاً دوباره تلاش کن.', 'error');
-        } finally {
-            setBusy(btn, false);
-        }
     }
 
-    async function onResetPassword(e) {
-        e.preventDefault();
-        if (!client) return;
-
+    function onReset(event) {
+        event.preventDefault();
+        if (!api) return;
+        var form = event.currentTarget;
         var btn = $('resetBtn');
+        clearFieldErrors(form);
+
         var p1 = $('newPassword') ? $('newPassword').value : '';
         var p2 = $('newPassword2') ? $('newPassword2').value : '';
-
-        if (p1.length < 6) { toast('رمز عبور جدید باید حداقل ۶ کاراکتر باشد.', 'error'); return; }
-        if (p1 !== p2) { toast('رمز عبور و تکرار آن یکسان نیستند.', 'error'); return; }
+        var errors = {};
+        if (!recoveryToken) errors.password = 'لینک بازیابی معتبر نیست؛ دوباره درخواست بده.';
+        if (p1.length < 8) errors.password = 'رمز عبور جدید باید حداقل ۸ کاراکتر باشد.';
+        if (p1 !== p2) errors.password_confirm = 'رمز عبور و تکرار آن یکسان نیستند.';
+        if (Object.keys(errors).length) {
+            showFieldErrors(form, errors);
+            return;
+        }
 
         setBusy(btn, true, 'در حال ذخیره...');
-        try {
-            var res = await client.auth.updateUser({ password: p1 });
-            if (res.error) {
-                var low = (res.error.message || '').toLowerCase();
-                if (low.indexOf('session') !== -1 || low.indexOf('jwt') !== -1) {
-                    toast('لینک بازیابی منقضی شده است؛ دوباره درخواست بده.', 'error');
-                    clearRecoveryHash();
+        api.auth
+            .reset(recoveryToken, p1, p2)
+            .then(function (data) {
+                toast((data && data.message) || 'رمز عبور جدید ثبت شد.', 'success');
+                clearRecoveryToken();
+                if (form.reset) form.reset();
+                showPanel('login');
+            })
+            .catch(function (err) {
+                reportError(form, err);
+                if (err && (err.code === 'INVALID_TOKEN' || err.status === 400)) {
+                    clearRecoveryToken();
                     showPanel('forgot');
-                } else {
-                    toast('خطا در تغییر رمز عبور: ' + res.error.message, 'error');
                 }
-                return;
-            }
-            toast('رمز عبور جدید ذخیره شد.', 'success');
-            clearRecoveryHash();
-            profileChecked = false;
-            await checkSession();
-        } catch (err) {
-            console.error('[charcot] خطای تعیین رمز جدید:', err);
-            toast('خطایی رخ داد، لطفاً دوباره تلاش کن.', 'error');
-        } finally {
-            setBusy(btn, false);
-        }
+            })
+            .then(function () {
+                setBusy(btn, false);
+            });
     }
 
-    async function onLogout() {
-        if (!client) return;
-        await client.auth.signOut();
-        toast('شما از حساب کاربری خارج شدید.', 'info');
-        profileChecked = false;
-        await checkSession();
+    function onLogout() {
+        if (!api) return;
+        var btn = $('logoutBtn');
+        setBusy(btn, true, 'در حال خروج...');
+        api.auth
+            .logout()
+            .then(function () {
+                toast('شما از حساب کاربری خارج شدید.', 'info');
+                renderUser(null);
+            })
+            .catch(function (err) {
+                reportError(null, err);
+            })
+            .then(function () {
+                setBusy(btn, false);
+            });
+    }
+
+    /* ---------- نمایش وضعیت کاربر ---------- */
+    function renderUser(user) {
+        var adminLink = $('adminLink');
+        if (!user) {
+            if (adminLink) adminLink.classList.add('hidden');
+            showPanel(recoveryToken ? 'reset' : 'login');
+            return;
+        }
+        setText('welcomeName', user.fullname || user.username || 'کاربر گرامی');
+        var details = [];
+        if (user.username) details.push('نام کاربری: ' + user.username);
+        if (user.email) details.push('ایمیل: ' + user.email);
+        if (user.university) details.push('دانشگاه: ' + user.university);
+        details.push(user.role === 'admin' ? 'نقش: مدیر سایت' : 'نقش: عضو');
+        setText('welcomeDetails', details.join(' • '));
+
+        if (adminLink) adminLink.classList.toggle('hidden', user.role !== 'admin');
+        showPanel('profile');
     }
 
     /* ---------- اتصال رویدادها ---------- */
@@ -431,67 +368,70 @@
             if (el) el.addEventListener(event, handler);
         };
 
-        on('tabLogin', 'click', function () { switchTab('login'); });
-        on('tabRegister', 'click', function () { switchTab('register'); });
-        on('forgotLink', 'click', function (e) { e.preventDefault(); showPanel('forgot'); });
-        on('backToLoginLink', 'click', function (e) { e.preventDefault(); showPanel('login'); });
-        on('backToLoginLink2', 'click', function (e) { e.preventDefault(); clearRecoveryHash(); showPanel('login'); });
+        on('tabLogin', 'click', function () {
+            hideNotice();
+            showPanel('login');
+        });
+        on('tabRegister', 'click', function () {
+            hideNotice();
+            showPanel('register');
+        });
+        on('forgotLink', 'click', function (e) {
+            e.preventDefault();
+            hideNotice();
+            showPanel('forgot');
+        });
+        on('backToLoginLink', 'click', function (e) {
+            e.preventDefault();
+            hideNotice();
+            showPanel('login');
+        });
+        on('backToLoginLink2', 'click', function (e) {
+            e.preventDefault();
+            clearRecoveryToken();
+            hideNotice();
+            showPanel('login');
+        });
         on('logoutBtn', 'click', onLogout);
 
         on('loginForm', 'submit', onLogin);
         on('registerForm', 'submit', onRegister);
         on('forgotPasswordForm', 'submit', onForgot);
-        on('resetPasswordForm', 'submit', onResetPassword);
+        on('resetPasswordForm', 'submit', onReset);
     }
 
     function disableForms(reason) {
         ['loginForm', 'registerForm', 'forgotPasswordForm', 'resetPasswordForm'].forEach(function (id) {
             var form = $(id);
             if (!form) return;
-            form.querySelectorAll('input, button').forEach(function (el) { el.disabled = true; });
+            form.querySelectorAll('input, button').forEach(function (el) {
+                el.disabled = true;
+            });
         });
         showNotice(reason, 'error');
     }
 
     /* ---------- راه‌اندازی ---------- */
-    async function init() {
+    function init() {
         bindUI();
 
-        try {
-            await loadLibrary();
-        } catch (err) {
-            console.error('[charcot]', err);
-            disableForms('ارتباط با سرویس ورود برقرار نشد. اتصال اینترنت یا فیلترشکن را بررسی کن و صفحه را دوباره باز کن. بقیهٔ سایت بدون مشکل کار می‌کند.');
+        if (!api) {
+            disableForms('ارتباط با سرور سایت برقرار نشد؛ صفحه را دوباره باز کن. بقیهٔ سایت بدون مشکل کار می‌کند.');
             return;
         }
 
-        try {
-            client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-        } catch (err) {
-            console.error('[charcot] خطا در ساخت کلاینت:', err);
-            disableForms('راه‌اندازی سرویس ورود با خطا مواجه شد؛ لطفاً بعداً تلاش کن.');
-            return;
-        }
+        // کلاینت برای اسکریپت‌های دیگر (مثل پنل کاربری) در دسترس می‌ماند
+        window.charcotAuth = { api: api };
 
-        // در دسترس بودن کلاینت برای اسکریپت‌های دیگر (مثلاً پنل مدیریت آینده)
-        window.charcotAuth = { client: client };
-
-        client.auth.onAuthStateChange(function (event, session) {
-            if (event === 'PASSWORD_RECOVERY') {
-                recoveryMode = true;
-                showPanel('reset');
-                return;
-            }
-            // طبق هشدار Supabase، داخل این callback نباید مستقیم await کرد.
-            setTimeout(function () {
-                if (event === 'SIGNED_IN') profileChecked = false;
-                if (event === 'SIGNED_OUT') profileChecked = false;
-                checkSession();
-            }, 0);
+        api.onUserChange(function (user) {
+            if (user) renderUser(user);
+            else if (api.isLoaded) renderUser(null);
         });
 
-        if (recoveryMode) showPanel('reset');
-        await checkSession();
+        if (recoveryToken) {
+            showPanel('reset');
+            showNotice('رمز عبور جدیدت را وارد کن و ذخیره کن.', 'info');
+        }
     }
 
     if (document.readyState === 'loading') {

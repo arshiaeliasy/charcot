@@ -1,0 +1,29 @@
+[Unit]
+Description=شارکوت | Charcot — سرور Node.js سایت و API
+Documentation=https://github.com/arshiaeliasy/charcot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=charcot
+Group=charcot
+WorkingDirectory=/opt/charcot
+EnvironmentFile=/opt/charcot/.env
+ExecStart=/usr/bin/node server/index.mjs
+Restart=always
+RestartSec=3
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=charcot
+
+# سخت‌گیری‌های امنیتی
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/charcot/data
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

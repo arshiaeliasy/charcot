@@ -1,0 +1,1781 @@
+/* ============================================================
+   شارکوت | Charcot — استایل پنل کاربری و پنل مدیریت
+   css/panel.css
+   ------------------------------------------------------------
+   - همهٔ رنگها و شعاعها از متغیرهای css/style.css میآیند.
+   - رنگهای کمکی (موفقیت/هشدار/خطر ملایم) همانجا با
+     color-mix از متغیرهای اصلی ساخته میشوند تا در تم تیره و
+     روشن خودکار همخوان بمانند.
+   - فاصلهها RTL-safe هستند (ویژگیهای منطقی مثل margin-inline-*).
+   ============================================================ */
+
+/* ------------------------------------------------------------
+   ۰) ریشه و رنگهای کمکی
+   ------------------------------------------------------------ */
+html {
+    scroll-padding-top: 96px;
+}
+
+body.panel-page {
+    min-height: 100vh;
+    background-color: var(--bg-main);
+    color: var(--text-main);
+}
+
+body.panel-page .dash-main {
+    flex: 1 1 auto;
+}
+
+/* رنگهای کمکی مشتقشده از متغیرهای موجود */
+:root {
+    /* تم تیره: متن روشنتر برای کنتراست کافی */
+    --panel-ok: color-mix(in srgb, var(--accent-teal) 72%, #FFFFFF);
+    --panel-ok-bg: color-mix(in srgb, var(--accent-teal) 14%, transparent);
+    --panel-ok-border: color-mix(in srgb, var(--accent-teal) 45%, transparent);
+    --panel-danger-ink: color-mix(in srgb, var(--danger) 62%, #FFFFFF);
+    --panel-danger-bg: color-mix(in srgb, var(--danger) 14%, transparent);
+    --panel-danger-border: color-mix(in srgb, var(--danger) 42%, transparent);
+    --panel-danger-strong: var(--danger);
+    --panel-info-bg: color-mix(in srgb, var(--accent-primary) 13%, transparent);
+    --panel-info-border: color-mix(in srgb, var(--accent-primary) 40%, transparent);
+    --panel-warn-ink: #FBBF24;
+    --panel-warn-bg: rgba(251, 191, 36, 0.14);
+    --panel-warn-border: rgba(251, 191, 36, 0.42);
+    --panel-badge-neutral-bg: color-mix(in srgb, var(--border-color) 55%, transparent);
+    --panel-row-hover: color-mix(in srgb, var(--accent-teal) 8%, transparent);
+    --panel-tabbar-bg: color-mix(in srgb, var(--inset-bg) 70%, transparent);
+    --panel-shadow-lg: 0 18px 42px var(--shadow-color);
+}
+
+[data-theme="light"] {
+    /* تم روشن: متن تیرهتر تا کنتراست ۴.۵:۱ حفظ شود */
+    --panel-ok: color-mix(in srgb, var(--accent-teal) 82%, #000000);
+    --panel-ok-bg: color-mix(in srgb, var(--accent-teal) 12%, transparent);
+    --panel-ok-border: color-mix(in srgb, var(--accent-teal) 42%, transparent);
+    --panel-danger-ink: color-mix(in srgb, var(--danger) 84%, #000000);
+    --panel-danger-bg: color-mix(in srgb, var(--danger) 10%, transparent);
+    --panel-danger-border: color-mix(in srgb, var(--danger) 38%, transparent);
+    --panel-danger-strong: color-mix(in srgb, var(--danger) 88%, #000000);
+    --panel-warn-ink: #92400E;
+    --panel-warn-bg: rgba(217, 119, 6, 0.12);
+    --panel-warn-border: rgba(217, 119, 6, 0.38);
+}
+
+/* ------------------------------------------------------------
+   ۱) پرش به محتوا (دسترسپذیری)
+   ------------------------------------------------------------ */
+.skip-link {
+    position: absolute;
+    inset-block-start: -60px;
+    inset-inline-start: 16px;
+    z-index: 2000;
+    background-color: var(--accent-teal);
+    color: var(--on-accent);
+    font-size: 0.85rem;
+    font-weight: 700;
+    text-decoration: none;
+    padding: 10px 18px;
+    border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+    transition: inset-block-start 0.2s ease;
+}
+
+.skip-link:focus,
+.skip-link:focus-visible {
+    inset-block-start: 0;
+}
+
+.visually-hidden {
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* ------------------------------------------------------------
+   ۲) پوستهٔ پنل
+   ------------------------------------------------------------ */
+.dash-shell {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    width: 100%;
+}
+
+/* ---------------- نوار بالا ---------------- */
+.dash-topbar {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 200;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 12px clamp(14px, 4vw, 40px);
+    background-color: var(--header-bg);
+    border-block-end: 1px solid var(--border-color);
+    backdrop-filter: blur(10px);
+}
+
+.dt-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 11px;
+    text-decoration: none;
+    color: var(--text-main);
+    flex-shrink: 0;
+}
+
+.dt-logo {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid var(--accent-teal);
+    background-color: var(--inset-bg);
+    flex-shrink: 0;
+}
+
+.dt-brand-text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.45;
+}
+
+.dt-brand-text strong {
+    font-size: 1.02rem;
+    font-weight: 800;
+}
+
+.dt-brand-text small {
+    font-size: 0.72rem;
+    color: var(--accent-ink);
+}
+
+.dt-user {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 12px;
+    background-color: var(--inset-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    min-width: 0;
+}
+
+.dt-user[hidden] {
+    display: none;
+}
+
+.dt-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent-primary), var(--accent-teal));
+    color: var(--on-accent);
+    font-size: 0.85rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+}
+
+.dt-user-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    line-height: 1.5;
+}
+
+.dt-user-meta strong {
+    font-size: 0.86rem;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 22ch;
+}
+
+.dt-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.dt-actions .btn {
+    padding: 9px 16px;
+    font-size: 0.85rem;
+}
+
+/* روی موبایل دکمهٔ همبرگری پنل را نشان بده */
+@media (min-width: 721px) {
+    .dash-topbar .hamburger {
+        display: none;
+    }
+}
+
+/* ---------------- تبها ---------------- */
+.dash-tabs {
+    position: sticky;
+    inset-block-start: 66px;
+    z-index: 150;
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding: 10px clamp(14px, 4vw, 40px);
+    background-color: var(--panel-tabbar-bg);
+    border-block-end: 1px solid var(--border-color);
+    backdrop-filter: blur(10px);
+}
+
+.dash-tabs[hidden] {
+    display: none;
+}
+
+.dash-tab {
+    appearance: none;
+    border: 1px solid transparent;
+    background: none;
+    color: var(--text-muted);
+    font-family: inherit;
+    font-size: 0.86rem;
+    font-weight: 700;
+    padding: 9px 16px;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color var(--transition), background-color var(--transition), border-color var(--transition);
+}
+
+.dash-tab:hover {
+    color: var(--text-main);
+    background-color: var(--hover-teal-bg);
+    border-color: var(--border-color);
+}
+
+.dash-tab.active {
+    color: var(--on-accent);
+    background: linear-gradient(135deg, var(--accent-primary), var(--accent-teal));
+    border-color: transparent;
+    box-shadow: 0 6px 18px var(--shadow-color);
+}
+
+.dash-tab:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* ------------------------------------------------------------
+   ۳) ناحیهٔ محتوا و کارتها
+   ------------------------------------------------------------ */
+.dash-main {
+    width: 100%;
+    max-width: 1180px;
+    margin-inline: auto;
+    padding: 26px clamp(14px, 4vw, 40px) 48px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.panel-title {
+    font-size: clamp(1.35rem, 3.2vw, 1.8rem);
+    font-weight: 800;
+    color: var(--accent-ink);
+    line-height: 1.5;
+    margin: 0;
+}
+
+.dash-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    animation: panelFadeIn 0.25s ease;
+}
+
+.dash-panel[hidden] {
+    display: none !important;
+}
+
+.dash-panel:focus-visible {
+    outline: 2px solid var(--accent-teal);
+    outline-offset: 4px;
+    border-radius: var(--radius-md);
+}
+
+@keyframes panelFadeIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+}
+
+.dash-card {
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--panel-shadow-lg);
+    overflow: hidden;
+}
+
+.dash-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 16px 20px;
+    background-color: var(--inset-bg);
+    border-block-end: 1px solid var(--border-color);
+}
+
+.dash-card-head h2 {
+    font-size: 1.08rem;
+    font-weight: 800;
+    color: var(--text-main);
+    line-height: 1.6;
+}
+
+.dash-card-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-inline-start: auto;
+}
+
+.dash-card-body {
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    font-size: 0.92rem;
+    line-height: 1.9;
+}
+
+.dash-card-body > p {
+    color: var(--text-muted);
+}
+
+.dash-card-body .sub-title {
+    font-size: 1rem;
+    font-weight: 800;
+    color: var(--accent-ink);
+    margin-block-start: 6px;
+    padding-inline-start: 11px;
+    border-inline-start: 3px solid var(--accent-teal);
+    line-height: 1.7;
+}
+
+.welcome-line {
+    font-size: 1.02rem;
+    font-weight: 700;
+    color: var(--text-main) !important;
+}
+
+/* ---------------- شبکهها ---------------- */
+.dash-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 14px;
+}
+
+.dash-grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.dash-grid-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* ---------------- جعبهٔ آمار ---------------- */
+.stat-box {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 16px 18px;
+    background-color: var(--inset-bg);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    border-inline-start: 3px solid var(--accent-teal);
+    transition: border-color var(--transition), background-color var(--transition);
+}
+
+.stat-box:hover {
+    border-color: var(--accent-teal);
+    background-color: var(--bg-card-hover);
+}
+
+.stat-value {
+    font-size: 1.4rem;
+    font-weight: 800;
+    line-height: 1.35;
+    color: var(--accent-ink);
+    word-break: break-word;
+}
+
+.stat-label {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    line-height: 1.7;
+}
+
+/* ------------------------------------------------------------
+   ۴) هشدارها، حالت خالی، متن کمکی
+   ------------------------------------------------------------ */
+.alert {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 15px;
+    border: 1px solid var(--panel-info-border);
+    border-inline-start-width: 4px;
+    border-radius: var(--radius-md);
+    background-color: var(--panel-info-bg);
+    color: var(--text-main);
+    font-size: 0.86rem;
+    line-height: 1.85;
+}
+
+.alert[hidden] {
+    display: none;
+}
+
+.alert-error {
+    border-color: var(--panel-danger-border);
+    background-color: var(--panel-danger-bg);
+    color: var(--panel-danger-ink);
+}
+
+.alert-success {
+    border-color: var(--panel-ok-border);
+    background-color: var(--panel-ok-bg);
+    color: var(--panel-ok);
+}
+
+.alert-info {
+    border-color: var(--panel-info-border);
+    background-color: var(--panel-info-bg);
+    color: var(--text-main);
+}
+
+.empty-state {
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    line-height: 2;
+    padding: 28px 16px;
+    border: 1px dashed var(--border-color);
+    border-radius: var(--radius-md);
+    background-color: var(--inset-bg);
+}
+
+.muted {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+
+.hint {
+    display: block;
+    color: var(--text-muted);
+    font-size: 0.76rem;
+    line-height: 1.8;
+    margin-block-start: 4px;
+}
+
+.req {
+    color: var(--panel-danger-ink);
+    font-weight: 700;
+}
+
+.divider {
+    height: 1px;
+    border: 0;
+    background-color: var(--border-color);
+    margin-block: 14px;
+}
+
+/* ---------------- فهرست کلید/مقدار ---------------- */
+.kv-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    margin: 0;
+}
+
+.kv-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 11px 15px;
+    background-color: var(--inset-bg);
+    border-block-end: 1px solid var(--border-color);
+    font-size: 0.86rem;
+    line-height: 1.8;
+}
+
+.kv-row:last-child {
+    border-block-end: none;
+}
+
+.kv-k {
+    color: var(--text-muted);
+    flex-shrink: 0;
+    font-size: 0.8rem;
+}
+
+.kv-v {
+    color: var(--text-main);
+    font-weight: 700;
+    text-align: end;
+    word-break: break-word;
+    min-width: 0;
+}
+
+/* ------------------------------------------------------------
+   ۵) فرمها
+   ------------------------------------------------------------ */
+.form-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 16px;
+}
+
+.form-grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    min-width: 0;
+}
+
+.field label {
+    font-size: 0.84rem;
+    color: var(--text-muted);
+    margin-block-end: 6px;
+    font-weight: 700;
+}
+
+.field input[type="text"],
+.field input[type="email"],
+.field input[type="tel"],
+.field input[type="password"],
+.field input[type="number"],
+.field input[type="search"],
+.field select,
+.field textarea {
+    width: 100%;
+    background-color: var(--inset-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 11px 13px;
+    color: var(--text-main);
+    font-family: inherit;
+    font-size: 0.92rem;
+    line-height: 1.7;
+    outline: none;
+    transition: border-color var(--transition), background-color var(--transition);
+}
+
+.field select {
+    cursor: pointer;
+}
+
+.field textarea {
+    min-height: 120px;
+    resize: vertical;
+}
+
+.field input:focus,
+.field select:focus,
+.field textarea:focus {
+    border-color: var(--accent-teal);
+    background-color: var(--bg-card);
+}
+
+.field input:disabled,
+.field select:disabled,
+.field textarea:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.field input[readonly] {
+    background-color: var(--panel-badge-neutral-bg);
+    color: var(--text-muted);
+    cursor: default;
+}
+
+/* فیلد فقطخواندنی هم هنگام فوکوس نشانگر واضح میگیرد */
+.field input[readonly]:focus,
+.field input[readonly]:focus-visible {
+    border-color: var(--accent-teal);
+    outline: 2px solid var(--accent-teal);
+    outline-offset: 2px;
+}
+
+.field input::placeholder,
+.field textarea::placeholder {
+    color: var(--text-muted);
+    opacity: 0.75;
+}
+
+/* حالت خطای فیلد — فقط رنگی نیست، متن خطا هم نمایش داده میشود */
+.field input[aria-invalid="true"],
+.field select[aria-invalid="true"],
+.field textarea[aria-invalid="true"],
+input[aria-invalid="true"] {
+    border-color: var(--panel-danger-border);
+    background-color: var(--panel-danger-bg);
+}
+
+.field-error {
+    display: block;
+    color: var(--panel-danger-ink);
+    font-size: 0.76rem;
+    line-height: 1.8;
+    margin-block-start: 5px;
+    font-weight: 700;
+}
+
+.field-error::before {
+    content: '⚠ ';
+}
+
+.field-error[hidden] {
+    display: none;
+}
+
+.check-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    background-color: var(--inset-bg);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    font-size: 0.85rem;
+    line-height: 1.8;
+    color: var(--text-main);
+    cursor: pointer;
+}
+
+.check-row input[type="checkbox"],
+.check-row input[type="radio"] {
+    width: 18px;
+    height: 18px;
+    margin-block-start: 3px;
+    accent-color: var(--accent-teal);
+    flex-shrink: 0;
+    cursor: pointer;
+}
+
+.form-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-block-start: 16px;
+}
+
+.form-actions .submit-btn {
+    width: auto;
+    min-width: 190px;
+    margin-block-start: 0;
+    padding-inline: 26px;
+}
+
+/* ------------------------------------------------------------
+   ۶) دکمهها (تکمیلکنندهٔ style.css)
+   ------------------------------------------------------------ */
+.btn-danger {
+    background-color: var(--panel-danger-strong);
+    border-color: transparent;
+    color: #FFFFFF;
+}
+
+.btn-danger:hover {
+    filter: brightness(1.08);
+}
+
+.btn-block {
+    display: flex;
+    width: 100%;
+}
+
+.btn-sm {
+    padding: 8px 15px;
+    font-size: 0.83rem;
+    border-radius: 10px;
+    gap: 6px;
+}
+
+.btn:disabled,
+.btn[aria-disabled="true"],
+.btn.is-busy {
+    opacity: 0.6;
+    cursor: not-allowed;
+    transform: none;
+    filter: none;
+}
+
+.btn-primary:disabled,
+.submit-btn:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+    transform: none;
+}
+
+/* ------------------------------------------------------------
+   ۷) جدولها
+   ------------------------------------------------------------ */
+.table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    -webkit-overflow-scrolling: touch;
+}
+
+.table-wrap:focus-visible {
+    outline: 2px solid var(--accent-teal);
+    outline-offset: 2px;
+}
+
+.data-table {
+    width: 100%;
+    min-width: 640px;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+    text-align: start;
+}
+
+.data-table caption {
+    caption-side: top;
+    text-align: start;
+    padding: 10px 14px;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+}
+
+.data-table thead th {
+    background-color: var(--inset-bg);
+    color: var(--text-main);
+    font-weight: 800;
+    font-size: 0.8rem;
+    text-align: start;
+    padding: 11px 14px;
+    border-block-end: 1px solid var(--border-color);
+    white-space: nowrap;
+}
+
+.data-table tbody td {
+    padding: 12px 14px;
+    border-block-end: 1px solid var(--border-color);
+    color: var(--text-main);
+    vertical-align: middle;
+    line-height: 1.8;
+}
+
+.data-table tbody tr {
+    transition: background-color var(--transition);
+}
+
+.data-table tbody tr:hover {
+    background-color: var(--panel-row-hover);
+}
+
+.data-table tbody tr:last-child td {
+    border-block-end: none;
+}
+
+.data-table .row-disabled,
+.data-table .row-disabled td {
+    opacity: 0.55;
+}
+
+.table-actions {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+}
+
+.table-actions .btn,
+.table-actions .icon-btn {
+    padding: 6px 12px;
+    font-size: 0.78rem;
+    border-radius: 8px;
+}
+
+.table-actions .icon-btn {
+    padding: 0;
+    width: 32px;
+    height: 32px;
+}
+
+/* ---------------- برچسبها ---------------- */
+.badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 800;
+    line-height: 1.9;
+    background-color: var(--panel-badge-neutral-bg);
+    color: var(--text-muted);
+    border: 1px solid var(--border-color);
+    white-space: nowrap;
+}
+
+.badge-admin {
+    background-color: var(--panel-danger-bg);
+    color: var(--panel-danger-ink);
+    border-color: var(--panel-danger-border);
+}
+
+.badge-user {
+    background-color: var(--badge-minor-bg);
+    color: var(--accent-ink);
+    border-color: var(--panel-ok-border);
+}
+
+.badge-active {
+    background-color: var(--panel-ok-bg);
+    color: var(--panel-ok);
+    border-color: var(--panel-ok-border);
+}
+
+.badge-active::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background-color: currentColor;
+    flex-shrink: 0;
+}
+
+.badge-disabled {
+    background-color: var(--panel-danger-bg);
+    color: var(--panel-danger-ink);
+    border-color: var(--panel-danger-border);
+}
+
+.badge-static {
+    background-color: var(--badge-major-bg);
+    color: var(--accent-ink-blue);
+    border-color: var(--panel-info-border);
+}
+
+.badge-custom {
+    background-color: var(--panel-warn-bg);
+    color: var(--panel-warn-ink);
+    border-color: var(--panel-warn-border);
+}
+
+.badge-hidden {
+    background-color: transparent;
+    color: var(--text-muted);
+    border-style: dashed;
+}
+
+/* ---------------- صفحهبندی و نوار ابزار فهرست ---------------- */
+.pager {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-block-start: 16px;
+}
+
+.pager button,
+.pager a {
+    min-width: 38px;
+    padding: 7px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-card);
+    color: var(--text-main);
+    font-family: inherit;
+    font-size: 0.82rem;
+    font-weight: 700;
+    text-decoration: none;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color var(--transition), background-color var(--transition);
+}
+
+.pager button:hover,
+.pager a:hover {
+    border-color: var(--accent-teal);
+    background-color: var(--hover-teal-bg);
+}
+
+.pager .active,
+.pager button[aria-current="page"] {
+    background: linear-gradient(135deg, var(--accent-primary), var(--accent-teal));
+    color: var(--on-accent);
+    border-color: transparent;
+}
+
+.pager button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.list-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 0;
+}
+
+.search-field {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1 1 240px;
+    max-width: 360px;
+    padding: 8px 13px;
+    background-color: var(--inset-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    transition: border-color var(--transition);
+}
+
+.search-field:focus-within {
+    border-color: var(--accent-teal);
+}
+
+.search-field input {
+    flex: 1;
+    min-width: 0;
+    background: none;
+    border: none;
+    outline: none;
+    color: var(--text-main);
+    font-family: inherit;
+    font-size: 0.85rem;
+}
+
+.search-field input::placeholder {
+    color: var(--text-muted);
+}
+
+.search-field .sf-icon {
+    color: var(--text-muted);
+    font-size: 0.9rem;
+}
+
+/* ------------------------------------------------------------
+   ۸) ویرایشگر محتوا (پنل مدیریت)
+   ------------------------------------------------------------ */
+.editor {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    background-color: var(--inset-bg);
+}
+
+.editor-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding: 8px 10px;
+    background-color: var(--bg-card);
+    border-block-end: 1px solid var(--border-color);
+}
+
+.ed-btn {
+    min-width: 34px;
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background-color: var(--inset-bg);
+    color: var(--text-main);
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: border-color var(--transition), background-color var(--transition), color var(--transition);
+}
+
+.ed-btn:hover {
+    border-color: var(--accent-teal);
+    background-color: var(--hover-teal-bg);
+    color: var(--accent-ink);
+}
+
+.ed-btn.is-active,
+.ed-btn[aria-pressed="true"] {
+    background: linear-gradient(135deg, var(--accent-primary), var(--accent-teal));
+    color: var(--on-accent);
+    border-color: transparent;
+}
+
+.editor-area {
+    width: 100%;
+    min-height: 220px;
+    padding: 14px 16px;
+    background-color: var(--bg-card);
+    color: var(--text-main);
+    border: none;
+    outline: none;
+    resize: vertical;
+    font-family: inherit;
+    font-size: 0.9rem;
+    line-height: 2;
+}
+
+.editor-area:focus {
+    box-shadow: inset 0 0 0 2px var(--accent-teal);
+}
+
+.editor-preview {
+    padding: 16px 18px;
+    background-color: var(--inset-bg);
+    border-block-start: 1px solid var(--border-color);
+    font-size: 0.9rem;
+    line-height: 1.95;
+    color: var(--text-main);
+    min-height: 90px;
+    overflow-wrap: break-word;
+}
+
+.editor-preview h1,
+.editor-preview h2,
+.editor-preview h3,
+.editor-preview h4 {
+    color: var(--accent-ink);
+    margin-block: 12px 8px;
+}
+
+.editor-preview ul,
+.editor-preview ol {
+    padding-inline-start: 22px;
+    margin-block: 8px;
+}
+
+.editor-preview a {
+    color: var(--case-link);
+}
+
+.item-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.item-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 14px;
+    background-color: var(--inset-bg);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    transition: border-color var(--transition), background-color var(--transition);
+}
+
+.item-row:hover {
+    border-color: var(--accent-teal);
+    background-color: var(--bg-card-hover);
+}
+
+.ir-title {
+    flex: 1 1 220px;
+    min-width: 0;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--text-main);
+    overflow-wrap: break-word;
+}
+
+.ir-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+.ir-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-inline-start: auto;
+    flex-wrap: wrap;
+}
+
+.item-row.is-hidden {
+    opacity: 0.6;
+    border-style: dashed;
+}
+
+.item-row.is-hidden .ir-title {
+    text-decoration: line-through;
+    text-decoration-color: var(--text-muted);
+}
+
+.move-btn {
+    width: 32px;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background-color: var(--bg-card);
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: border-color var(--transition), color var(--transition), background-color var(--transition);
+}
+
+.move-btn:hover {
+    border-color: var(--accent-teal);
+    color: var(--accent-ink);
+    background-color: var(--hover-teal-bg);
+}
+
+.move-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+/* ------------------------------------------------------------
+   ۹) مودال
+   ------------------------------------------------------------ */
+.modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background-color: var(--overlay-bg);
+    backdrop-filter: blur(4px);
+    animation: modalFadeIn 0.2s ease;
+}
+
+.modal-backdrop[hidden] {
+    display: none !important;
+}
+
+@keyframes modalFadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+.modal-box {
+    width: min(520px, 100%);
+    max-height: calc(100vh - 40px);
+    overflow-y: auto;
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 26px 60px var(--shadow-color);
+    animation: modalRise 0.24s ease;
+}
+
+.modal-lg {
+    width: min(860px, 100%);
+}
+
+@keyframes modalRise {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: none; }
+}
+
+.modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 15px 18px;
+    background-color: var(--inset-bg);
+    border-block-end: 1px solid var(--border-color);
+}
+
+.modal-head h2 {
+    font-size: 1.02rem;
+    font-weight: 800;
+    color: var(--text-main);
+    line-height: 1.6;
+}
+
+.modal-body {
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    font-size: 0.88rem;
+    line-height: 1.9;
+    color: var(--text-muted);
+}
+
+.modal-foot {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 14px 18px;
+    border-block-start: 1px solid var(--border-color);
+    background-color: var(--inset-bg);
+}
+
+/* ------------------------------------------------------------
+   ۱۰) بخشهای اختصاصی پنل کاربری
+   ------------------------------------------------------------ */
+
+/* ---------------- نشانشدهها ---------------- */
+.bk-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.bk-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 13px 15px;
+    background-color: var(--inset-bg);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    transition: border-color var(--transition), background-color var(--transition);
+}
+
+.bk-item:hover {
+    border-color: var(--accent-teal);
+    background-color: var(--bg-card-hover);
+}
+
+.bk-main {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    flex: 1 1 240px;
+}
+
+.bk-title {
+    color: var(--accent-ink);
+    font-size: 0.94rem;
+    font-weight: 700;
+    text-decoration: none;
+    line-height: 1.8;
+    overflow-wrap: break-word;
+}
+
+.bk-title:hover,
+.bk-title:focus-visible {
+    text-decoration: underline;
+}
+
+.bk-page {
+    color: var(--text-muted);
+    font-size: 0.76rem;
+    line-height: 1.8;
+}
+
+.bk-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-inline-start: auto;
+    flex-wrap: wrap;
+}
+
+/* ---------------- منطقهٔ خطر ---------------- */
+.danger-zone {
+    border-color: var(--panel-danger-border);
+    border-inline-start: 4px solid var(--panel-danger-strong);
+}
+
+.danger-zone .dash-card-head {
+    background-color: var(--panel-danger-bg);
+}
+
+.danger-zone .dash-card-head h2 {
+    color: var(--panel-danger-ink);
+}
+
+.danger-zone .dash-card-body > p {
+    color: var(--text-main);
+}
+
+/* ---------------- کارت مهمان ---------------- */
+.guest-card {
+    max-width: 640px;
+    margin-inline: auto;
+    width: 100%;
+    text-align: center;
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-inline-start: 4px solid var(--accent-teal);
+    border-radius: var(--radius-lg);
+    padding: 34px 26px;
+    box-shadow: var(--panel-shadow-lg);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+}
+
+.guest-title {
+    font-size: clamp(1.1rem, 3vw, 1.4rem);
+    font-weight: 800;
+    color: var(--accent-ink);
+    line-height: 1.6;
+}
+
+.guest-text {
+    color: var(--text-muted);
+    font-size: 0.92rem;
+    line-height: 2;
+    max-width: 46ch;
+}
+
+.guest-card .alert {
+    width: 100%;
+    text-align: start;
+}
+
+.guest-card .hint {
+    margin-block-start: 6px;
+}
+
+/* ---------------- لینکهای سریع ---------------- */
+.quick-links {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    width: 100%;
+}
+
+.dash-card-body .quick-links {
+    justify-content: flex-start;
+}
+
+.quick-links .btn {
+    padding: 11px 20px;
+    font-size: 0.87rem;
+}
+
+/* ------------------------------------------------------------
+   ۱۱) ورود پنل مدیریت (فقط استایل)
+   ------------------------------------------------------------ */
+.admin-login-wrap {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 40px 18px;
+    width: 100%;
+}
+
+.admin-login-card {
+    width: min(460px, 100%);
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    padding: 28px 24px;
+    box-shadow: var(--panel-shadow-lg);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.admin-login-card h2 {
+    font-size: 1.2rem;
+    font-weight: 800;
+    color: var(--accent-ink);
+    text-align: center;
+}
+
+.admin-login-note {
+    background-color: var(--inset-bg);
+    border: 1px solid var(--border-color);
+    border-inline-start: 3px solid var(--accent-primary);
+    border-radius: var(--radius-md);
+    padding: 11px 14px;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    line-height: 1.9;
+}
+
+/* ------------------------------------------------------------
+   ۱۲) اعلان اختیاری سایت
+   ------------------------------------------------------------ */
+.site-announce {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 16px;
+    background-color: var(--panel-info-bg);
+    border: 1px solid var(--panel-info-border);
+    border-inline-start: 4px solid var(--accent-primary);
+    border-radius: var(--radius-md);
+    color: var(--text-main);
+    font-size: 0.85rem;
+    line-height: 1.9;
+}
+
+.site-announce[hidden] {
+    display: none;
+}
+
+.site-announce.warn {
+    background-color: var(--panel-warn-bg);
+    border-color: var(--panel-warn-border);
+    border-inline-start-color: var(--panel-warn-ink);
+    color: var(--text-main);
+}
+
+/* ------------------------------------------------------------
+   ۱۳) فوتر پنل
+   ------------------------------------------------------------ */
+.dash-foot {
+    margin-block-start: auto;
+    padding: 24px clamp(14px, 4vw, 40px) 30px;
+    border-block-start: 1px solid var(--border-color);
+    background-color: var(--footer-bg);
+    text-align: center;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    line-height: 2;
+}
+
+.dash-foot .muted {
+    font-size: 0.75rem;
+    opacity: 0.9;
+}
+
+/* ------------------------------------------------------------
+   ۱۴) دسترسپذیری
+   ------------------------------------------------------------ */
+.dash-shell a:focus-visible,
+.dash-shell button:focus-visible,
+.dash-shell input:focus-visible,
+.dash-shell select:focus-visible,
+.dash-shell textarea:focus-visible,
+.modal-backdrop a:focus-visible,
+.modal-backdrop button:focus-visible,
+.modal-backdrop input:focus-visible {
+    outline: 2px solid var(--accent-teal);
+    outline-offset: 2px;
+}
+
+[data-theme="light"] .dash-tab.active,
+[data-theme="light"] .skip-link {
+    color: #FFFFFF;
+}
+
+/* ------------------------------------------------------------
+   ۱۵) ریسپانسیو
+   ------------------------------------------------------------ */
+@media (max-width: 900px) {
+    .dash-grid-3 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 720px) {
+    html {
+        scroll-padding-top: 84px;
+    }
+
+    .dash-topbar {
+        padding: 10px 14px;
+        gap: 10px;
+    }
+
+    .dt-brand-text small {
+        display: none;
+    }
+
+    .dt-user {
+        order: 3;
+        flex: 1 1 100%;
+        justify-content: flex-start;
+    }
+
+    .dt-user-meta strong {
+        max-width: none;
+    }
+
+    .dt-actions {
+        gap: 6px;
+    }
+
+    .dt-actions .btn {
+        padding: 8px 12px;
+        font-size: 0.8rem;
+    }
+
+    .dash-tabs {
+        inset-block-start: 60px;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        padding: 9px 14px;
+        scrollbar-width: thin;
+        scroll-snap-type: x proximity;
+    }
+
+    .dash-tab {
+        scroll-snap-align: start;
+    }
+
+    .dash-main {
+        padding: 18px 14px 36px;
+        gap: 16px;
+    }
+
+    .dash-grid,
+    .dash-grid-2,
+    .dash-grid-3 {
+        grid-template-columns: 1fr;
+    }
+
+    .form-grid-2 {
+        grid-template-columns: 1fr;
+    }
+
+    .form-actions {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .form-actions .submit-btn,
+    .form-actions .btn {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .dash-card-body,
+    .dash-card-head {
+        padding: 15px;
+    }
+
+    .bk-actions,
+    .ir-actions {
+        margin-inline-start: 0;
+        width: 100%;
+    }
+
+    .bk-actions .btn {
+        flex: 1 1 auto;
+    }
+
+    .guest-card {
+        padding: 26px 18px;
+    }
+
+    .quick-links {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .dash-card-body .quick-links {
+        align-items: stretch;
+    }
+
+    .quick-links .btn {
+        width: 100%;
+    }
+
+    .modal-backdrop {
+        padding: 12px;
+        align-items: flex-end;
+    }
+
+    .modal-foot {
+        flex-direction: column-reverse;
+        align-items: stretch;
+    }
+
+    .modal-foot .btn {
+        width: 100%;
+    }
+}
+
+@media (max-width: 480px) {
+    .panel-title {
+        font-size: 1.2rem;
+    }
+
+    .dt-logo {
+        width: 34px;
+        height: 34px;
+    }
+
+    .dt-brand-text strong {
+        font-size: 0.92rem;
+    }
+
+    .dt-actions .btn-ghost {
+        display: none;
+    }
+
+    .stat-value {
+        font-size: 1.18rem;
+    }
+
+    .dash-tab {
+        font-size: 0.8rem;
+        padding: 8px 12px;
+    }
+
+    .data-table {
+        min-width: 560px;
+        font-size: 0.8rem;
+    }
+
+    .guest-card {
+        padding: 22px 14px;
+    }
+
+    .dash-card-body .sub-title {
+        font-size: 0.92rem;
+    }
+}
+
+/* ------------------------------------------------------------
+   ۱۶) کاهش حرکت
+   ------------------------------------------------------------ */
+@media (prefers-reduced-motion: reduce) {
+    .dash-panel,
+    .modal-box,
+    .modal-backdrop {
+        animation: none !important;
+    }
+
+    .dash-shell *,
+    .modal-backdrop * {
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+
+    .btn:hover {
+        transform: none;
+    }
+}
+
+/* ------------------------------------------------------------
+   ۱۷) چاپ
+   ------------------------------------------------------------ */
+@media print {
+    .dash-topbar,
+    .dash-tabs,
+    .dash-foot,
+    .skip-link,
+    .btn,
+    .dash-card-actions {
+        display: none !important;
+    }
+
+    .dash-card,
+    .dash-card-body {
+        box-shadow: none;
+        border-color: #999;
+    }
+}
+
+/* ============================================================
+   تکمیل‌های پنل ادمین/کاربری
+   ============================================================ */
+
+/* ویژگی hidden باید همیشه بر هر چیدمانی اولویت داشته باشد */
+[hidden] {
+    display: none !important;
+}
+
+/* شبکهٔ چهارستونه برای کارت‌های آماری پنل ادمین */
+.dash-grid-4 {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 18px;
+}
+
+@media (max-width: 980px) {
+    .dash-grid-4 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 520px) {
+    .dash-grid-4 {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* ردیف‌های پویا در تنظیمات سایت */
+.stat-row,
+.faq-row {
+    padding: 10px 0 2px;
+}
+
+.stat-row .form-actions,
+.faq-row .form-actions {
+    justify-content: flex-start;
+}
+
+/* لیست بخش‌های محتوا در پنل ادمین */
+.item-rows .item-row {
+    padding: 12px 14px;
+}
+
+/* صفحهٔ پنل ادمین: هم‌ساخت با body.panel-page */
+body.admin-page {
+    min-height: 100vh;
+    background-color: var(--bg-main);
+    color: var(--text-main);
+}
+
+body.admin-page .dash-shell {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+}
+
+body.admin-page #adminMain {
+    flex: 1 1 auto;
+}

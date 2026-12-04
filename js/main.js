@@ -147,6 +147,10 @@
 
     function initAccordion() {
         document.querySelectorAll('.accordion-header').forEach(function (header) {
+            // محتوای پویا ممکن است بعداً آکاردئون تازه اضافه کند؛ پس این تابع
+            // باید چند بار قابل اجرا باشد و شنوندهٔ تکراری نسازد.
+            if (header.dataset && header.dataset.accBound === '1') return;
+            if (header.dataset) header.dataset.accBound = '1';
             header.addEventListener('click', function () {
                 const item = header.parentElement;
                 document.querySelectorAll('.accordion-item').forEach(function (el) {
@@ -289,6 +293,19 @@
        ------------------------------------------------------ */
 
     function buildToc() {
+        // اگر از قبل فهرستی ساخته شده، اول جمعش می‌کنیم تا اجرای دوباره
+        // (بعد از اعمال تغییرات پنل ادمین) فهرست تکراری نسازد.
+        var oldNav = document.querySelector('.toc-nav');
+        if (oldNav && oldNav.parentElement) {
+            var oldLayout = oldNav.parentElement;
+            var oldContainer = oldLayout.querySelector('.content-container');
+            if (oldContainer && oldLayout.parentElement) {
+                oldLayout.parentElement.insertBefore(oldContainer, oldLayout);
+            }
+            oldNav.remove();
+            if (oldLayout.parentElement) oldLayout.remove();
+            document.documentElement.classList.remove('has-toc-layout');
+        }
         const items = document.querySelectorAll('.accordion-item');
         if (items.length < 6) return;   // صفحه‌های کم‌بخش نیازی به فهرست ندارند
         const main = document.querySelector('main');
@@ -380,8 +397,24 @@
     function loadTextIndex() {
         if (textIndex || textIndexLoading) return;
         textIndexLoading = true;
-        fetch('js/search-index.json', { cache: 'force-cache' })
+        // نسخهٔ محتوا به آدرس اضافه می‌شود تا بعد از تغییرات پنل ادمین،
+        // مرورگر نسخهٔ کهنهٔ ایندکس را نشان ندهد.
+        var version = (window.__CHARCOT__ && window.__CHARCOT__.version) || '';
+        var indexUrl = 'js/search-index.json' + (version ? '?v=' + encodeURIComponent(version) : '');
+        fetch(indexUrl, { cache: 'force-cache' })
             .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (data) {
+                // اگر تغییرات ادمین در Supabase ذخیره شده باشد، ایندکس را با آن
+                // هم‌گام می‌کنیم تا مطالب تازه/ویرایش‌شده در جستجو هم پیدا شوند.
+                var api = window.CharcotAPI;
+                if (data && data.pages && api && api.site && typeof api.site.patchSearchIndex === 'function') {
+                    return api.site
+                        .patchSearchIndex(data)
+                        .then(function (patched) { return patched || data; })
+                        .catch(function () { return data; });
+                }
+                return data;
+            })
             .then(function (data) {
                 textIndex = data && data.pages ? data.pages : {};
                 textIndexLoading = false;
@@ -709,6 +742,16 @@
         initScrollTools();
         initReveal();
     }
+    // هوک عمومی: بعد از اعمال تغییرات محتوای پویا (پنل ادمین)، بخش‌های
+    // تازه باید آکاردئون، فهرست کنار صفحه و ایندکس جستجوی تازه بگیرند.
+    window.charcotRefreshUI = function () {
+        textIndex = null;
+        textIndexLoading = false;
+        initAccordion();
+        buildToc();
+        initReveal();
+    };
+
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', init);
     } else {

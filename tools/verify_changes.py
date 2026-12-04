@@ -40,6 +40,11 @@ if not pages:
     print("فایل HTML پیدا نشد؛ از ریشهٔ پروژه اجرا کن.")
     sys.exit(1)
 
+# صفحه‌های داخلی (داشبورد پنل کاربری و پنل ادمین): noindex هستند و
+# قالب عمومی سایت (og:image اختصاصی، سلب مسئولیت، JSON-LD) را ندارند.
+INTERNAL = {"admin.html", "panel.html"}
+public_pages = [p for p in pages if p not in INTERNAL]
+
 BASE = "https://arshiaeliasy.github.io/charcot/"
 
 # ---------- ۱) ساختار هدینگ ----------
@@ -52,6 +57,10 @@ for f in pages:
     h1 = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", h1s[0])).strip()
     # آیکون‌ها و نشانه‌های ابتدای عنوان را برای مقایسه حذف کن
     h1_word = re.sub(r"^[^\w\u0600-\u06FF]+", "", h1).strip()
+    if f in INTERNAL:
+        if len(h1_word) < 4:
+            problems.append("%s: عنوان <h1> بسیار کوتاه است -> %s" % (f, h1))
+        continue
     if h1_word == "شارکوت | Charcot" or h1_word.startswith("شارکوت | Charcot"):
         problems.append("%s: <h1> هنوز نام سایت است، نه عنوان صفحه -> %s" % (f, h1))
     if len(h1_word) < 4:
@@ -62,6 +71,11 @@ for f in pages:
 # ---------- ۲) متادیتا ----------
 for f in pages:
     s = read(f)
+    if f in INTERNAL:
+        for needle in ('rel="canonical"', 'name="theme-color"', 'noindex'):
+            if needle not in s:
+                problems.append("%s: ندارد -> %s" % (f, needle))
+        continue
     for needle in ('rel="canonical"', 'property="og:url"', 'name="theme-color"',
                    'getPropertyValue(\'--theme-color\')', 'application/ld+json',
                    'class="site-disclaimer"'):
@@ -118,9 +132,9 @@ else:
         data = None
     if data:
         indexed = set(data.get("pages", {}))
-        if indexed != set(pages):
+        if indexed != set(public_pages):
             problems.append("ایندکس جستجو با صفحه‌ها هم‌خوان نیست: %s" %
-                            sorted(set(pages) ^ indexed))
+                            sorted(set(public_pages) ^ indexed))
         total = 0
         for page, info in data["pages"].items():
             secs = info.get("sections", [])
