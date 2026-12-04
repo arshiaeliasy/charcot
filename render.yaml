@@ -1,0 +1,58 @@
+# ============================================================
+#  شارکوت | Charcot — انتشار روی Render (رایگان، بدون کارت بانکی)
+# ------------------------------------------------------------
+#  روش استفاده:
+#   ۱) این مخزن را روی GitHub بگذار (همین حالا روی arshiaeliasy/charcot است)
+#   ۲) در render.com → New → Blueprint → همین مخزن را انتخاب کن
+#   ۳) مقادیر PUBLIC_URL و ALLOWED_HOSTS را در داشبورد پر کن
+#
+#  ⚠️ هشدار مهم: پلن رایگان Render دیسک پایدار ندارد؛ یعنی هر بار سرویس
+#  ری‌استارت/خواب/دیپلوی شود، فایل data/charcot.db پاک می‌شود و حساب‌های
+#  کاربری از بین می‌روند. این گزینه برای «نمایش سایت» خوب است، ولی برای
+#  سایت واقعی با ثبت‌نام، سرور خودت (Oracle Always Free) را انتخاب کن.
+#  برای اینکه داده‌ها را جابه‌جا کنی: npm run backup / npm run restore
+# ============================================================
+services:
+  - type: web
+    name: charcot
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: echo "بدون وابستگی — نیازی به نصب نیست"
+    startCommand: node server/index.mjs
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: TRUST_PROXY
+        value: "1"
+      - key: SESSION_TTL_DAYS
+        value: "30"
+      - key: ALLOW_REGISTRATION
+        value: "true"
+      - key: ADMIN_USERNAME
+        value: arshia_admin
+      # رمز ادمین به‌صورت تصادفی ساخته می‌شود و در Environment دیده می‌شود
+      - key: ADMIN_PASSWORD
+        generateValue: true
+      - key: ADMIN_FULLNAME
+        value: مدیر سایت شارکوت
+      # این دو را در داشبورد پر کن (مثلاً https://charcot.onrender.com)
+      - key: PUBLIC_URL
+        sync: false
+      - key: ALLOWED_HOSTS
+        sync: false
+      # --- پشتیبان ابری روی گیت‌هاب (تا داده‌ها با ری‌استارت پاک نشوند) ---
+      # یک مخزن خصوصی بساز (مثلاً arshiaeliasy/charcot-data) و توکن
+      # Fine-grained با دسترسی Contents: Read and write بساز.
+      - key: GITHUB_BACKUP_REPO
+        sync: false
+      - key: GITHUB_BACKUP_TOKEN
+        sync: false
+      - key: GITHUB_BACKUP_KEY
+        generateValue: true

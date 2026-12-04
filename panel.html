@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>پنل کاربری | شارکوت</title>
+    <meta name="description" content="پنل کاربری اعضای شارکوت؛ مشاهده و ویرایش پروفایل، تغییر رمز عبور، مدیریت نشانشدهها و کنترل نشستهای فعال.">
+    <meta name="theme-color" content="#07161B">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="شارکوت | Charcot">
+    <meta property="og:locale" content="fa_IR">
+    <meta property="og:title" content="پنل کاربری | شارکوت">
+    <meta property="og:description" content="پنل کاربری اعضای شارکوت؛ پروفایل، رمز عبور، نشان‌شده‌ها و امنیت حساب.">
+    <meta property="og:image" content="https://arshiaeliasy.github.io/charcot/img/og/index.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="پنل کاربری شارکوت">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="پنل کاربری | شارکوت">
+    <meta name="twitter:description" content="پنل کاربری اعضای شارکوت؛ پروفایل، رمز عبور، نشان‌شده‌ها و امنیت حساب.">
+    <meta name="twitter:image" content="https://arshiaeliasy.github.io/charcot/img/og/index.jpg">
+    <meta name="robots" content="noindex,nofollow">
+    <link rel="canonical" href="https://arshiaeliasy.github.io/charcot/panel.html">
+    <link rel="icon" href="img/favicon-32.png" sizes="32x32">
+    <link rel="icon" href="favicon.ico" sizes="any">
+    <link rel="apple-touch-icon" href="img/favicon-180.png">
+    <link rel="preload" href="fonts/vazirmatn-arabic-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="fonts/vazirmatn-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/panel.css">
+    <!-- جلوگیری از پرش تم هنگام بارگذاری + همخوان کردن رنگ نوار مرورگر -->
+    <script>
+        try {
+            var theme = localStorage.getItem('charcot-theme');
+            if (!theme && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+                theme = 'light';
+            }
+            theme = theme || 'dark';
+            document.documentElement.setAttribute('data-theme', theme);
+            var bar = getComputedStyle(document.documentElement).getPropertyValue('--theme-color');
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', (bar && bar.trim()) ? bar.trim() : (theme === 'light' ? '#F1F7F9' : '#07161B'));
+        } catch (e) { /* ignore */ }
+    </script>
+</head>
+<body class="panel-page">
+
+    <a class="skip-link" href="#mainContent">پرش به محتوای اصلی</a>
+
+    <div class="dash-shell">
+
+        <!-- ================= نوار بالای پنل ================= -->
+        <header class="dash-topbar">
+            <a class="dt-brand" href="index.html" aria-label="شارکوت — بازگشت به صفحه اصلی">
+                <img class="dt-logo" src="img/logo-96.png" alt="لوگوی شارکوت" width="40" height="40">
+                <span class="dt-brand-text">
+                    <strong>شارکوت | Charcot</strong>
+                    <small>پنل کاربری اعضا</small>
+                </span>
+            </a>
+
+            <div class="dt-user" id="dtUser" hidden>
+                <span class="dt-avatar" id="dtAvatar" aria-hidden="true">؟</span>
+                <span class="dt-user-meta">
+                    <strong id="dtUserName">کاربر شارکوت</strong>
+                    <span class="badge badge-user">عضو</span>
+                </span>
+            </div>
+
+            <div class="dt-actions">
+                <button class="icon-btn" id="themeBtn" type="button" aria-label="فعالسازی حالت روشن" title="حالت روشن">☀️</button>
+                <button class="icon-btn hamburger" id="menuBtn" type="button" aria-label="باز کردن منوی پنل" aria-expanded="false" aria-controls="dashTabs">☰</button>
+                <a class="btn btn-ghost btn-sm" href="index.html">بازگشت به سایت</a>
+                <button class="btn btn-danger btn-sm" id="logoutBtn" type="button" hidden>خروج</button>
+            </div>
+        </header>
+
+        <!-- ================= تبهای پنل ================= -->
+        <nav class="dash-tabs" id="dashTabs" role="tablist" aria-label="بخشهای پنل کاربری" hidden>
+            <button class="dash-tab" id="tabOverview" type="button" role="tab" aria-selected="true" aria-controls="viewOverview" data-view="overview">🏠 نمای کلی</button>
+            <button class="dash-tab" id="tabProfile" type="button" role="tab" aria-selected="false" aria-controls="viewProfile" data-view="profile" tabindex="-1">👤 پروفایل</button>
+            <button class="dash-tab" id="tabPassword" type="button" role="tab" aria-selected="false" aria-controls="viewPassword" data-view="password" tabindex="-1">🔑 رمز عبور</button>
+            <button class="dash-tab" id="tabBookmarks" type="button" role="tab" aria-selected="false" aria-controls="viewBookmarks" data-view="bookmarks" tabindex="-1">🔖 نشانشدهها</button>
+            <button class="dash-tab" id="tabSecurity" type="button" role="tab" aria-selected="false" aria-controls="viewSecurity" data-view="security" tabindex="-1">🛡️ امنیت</button>
+        </nav>
+
+        <!-- ================= محتوای اصلی ================= -->
+        <main id="mainContent" class="dash-main">
+
+            <!-- اعلان اختیاری سایت (فقط اگر تنظیم شده باشد) -->
+            <div class="site-announce" id="siteAnnounce" role="status" hidden></div>
+
+            <h1 class="panel-title">پنل کاربری شارکوت</h1>
+
+            <!-- وضعیت بارگذاری -->
+            <section class="dash-panel" id="viewLoading" role="tabpanel" aria-label="در حال بارگذاری">
+                <div class="dash-card">
+                    <div class="dash-card-body">
+                        <p class="empty-state">⏳ در حال بارگذاری اطلاعات حساب…</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- وضعیت مهمان / خطای اتصال / نبود کتابخانه -->
+            <section class="dash-panel" id="viewGate" role="tabpanel" aria-label="ورود به پنل" hidden>
+                <div class="guest-card">
+                    <h2 class="guest-title" id="gateTitle">برای دیدن پنل کاربری وارد شوید</h2>
+                    <p class="guest-text" id="gateText">این صفحه فقط برای اعضای شارکوت است. برای مشاهدهٔ پروفایل، نشانشدهها و مدیریت امنیت حساب، ابتدا وارد شوید یا در چند ثانیه عضو شوید.</p>
+                    <p class="alert alert-error" id="gateError" role="alert" hidden></p>
+                    <div class="quick-links" id="gateActions">
+                        <a class="btn btn-primary" href="index.html#auth">ورود به حساب</a>
+                        <a class="btn btn-ghost" href="index.html#auth">ثبتنام رایگان</a>
+                    </div>
+                    <button class="btn btn-ghost" id="retryBtn" type="button" hidden>🔄 تلاش دوباره</button>
+                    <p class="hint">اگر تازه عضو شدهای، با همان ایمیل یا نام کاربری وارد شو.</p>
+                </div>
+            </section>
+
+            <!-- ================= نمای کلی ================= -->
+            <section class="dash-panel" id="viewOverview" role="tabpanel" aria-labelledby="tabOverview" tabindex="0" hidden>
+                <div class="dash-card">
+                    <div class="dash-card-head">
+                        <h2>نمای کلی حساب</h2>
+                    </div>
+                    <div class="dash-card-body">
+                        <p class="welcome-line" id="welcomeLine">خوش آمدی!</p>
+
+                        <div class="dash-grid dash-grid-3">
+                            <div class="stat-box">
+                                <span class="stat-value" id="statJoined">—</span>
+                                <span class="stat-label">تاریخ عضویت</span>
+                            </div>
+                            <div class="stat-box">
+                                <span class="stat-value" id="statLastLogin">—</span>
+                                <span class="stat-label">آخرین ورود</span>
+                            </div>
+                            <div class="stat-box">
+                                <span class="stat-value" id="statBookmarks">۰</span>
+                                <span class="stat-label">تعداد نشانشدهها</span>
+                            </div>
+                            <div class="stat-box">
+                                <span class="stat-value">عضو</span>
+                                <span class="stat-label">نقش حساب</span>
+                            </div>
+                        </div>
+
+                        <h3 class="sub-title">دسترسی سریع به بخشهای آموزشی</h3>
+                        <div class="quick-links">
+                            <a class="btn btn-ghost" href="basic-sciences.html">🧬 علوم پایه</a>
+                            <a class="btn btn-ghost" href="clinical-notes.html">📝 یادداشتهای بالینی</a>
+                            <a class="btn btn-ghost" href="clinical-cases.html">🧠 کیسهای بالینی</a>
+                            <a class="btn btn-ghost" href="externship.html">🏥 استاجری</a>
+                        </div>
+
+                        <h3 class="sub-title">راهنمای شروع</h3>
+                        <ol class="steps">
+                            <li>پروفایلت را در تب <strong>پروفایل</strong> کامل کن تا در پیگیریها دقیقتر شناخته شوی.</li>
+                            <li>در صفحهٔ درسها روی دکمهٔ «ذخیره» بزن تا مطلب در <strong>نشانشدهها</strong> بماند.</li>
+                            <li>رمز عبورت را در تب <strong>رمز عبور</strong> هر چند وقت یکبار تازه کن.</li>
+                            <li>در تب <strong>امنیت</strong> نشستهای فعال را ببین و دستگاههای ناشناس را خارج کن.</li>
+                        </ol>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ================= پروفایل ================= -->
+            <section class="dash-panel" id="viewProfile" role="tabpanel" aria-labelledby="tabProfile" tabindex="0" hidden>
+                <div class="dash-card">
+                    <div class="dash-card-head">
+                        <h2>ویرایش پروفایل</h2>
+                    </div>
+                    <div class="dash-card-body">
+                        <p class="alert alert-error" id="profileError" role="alert" hidden></p>
+                        <p class="alert alert-success" id="profileSuccess" role="alert" hidden></p>
+
+                        <form id="profileForm" novalidate>
+                            <div class="form-grid form-grid-2">
+                                <div class="field">
+                                    <label for="pfFullname">نام و نام خانوادگی <span class="req" aria-hidden="true">*</span></label>
+                                    <input type="text" id="pfFullname" name="fullname" autocomplete="name" maxlength="80" required>
+                                    <span class="field-error" id="errFullname" role="alert" hidden></span>
+                                </div>
+                                <div class="field">
+                                    <label for="pfUsername">نام کاربری (لاتین) <span class="req" aria-hidden="true">*</span></label>
+                                    <input type="text" id="pfUsername" name="username" autocomplete="username" maxlength="30" placeholder="user123" required>
+                                    <span class="hint">۳ تا ۳۰ کاراکتر لاتین، عدد، نقطه، خط تیره یا زیرخط.</span>
+                                    <span class="field-error" id="errUsername" role="alert" hidden></span>
+                                </div>
+                                <div class="field">
+                                    <label for="pfPhone">شمارهٔ تلفن همراه <span class="req" aria-hidden="true">*</span></label>
+                                    <input type="tel" id="pfPhone" name="phone" autocomplete="tel" inputmode="tel" maxlength="11" placeholder="09xxxxxxxxx" required>
+                                    <span class="hint">۱۱ رقم و با ۰۹ شروع شود؛ نمونه: ۰۹۱۲۳۴۵۶۷۸۹.</span>
+                                    <span class="field-error" id="errPhone" role="alert" hidden></span>
+                                </div>
+                                <div class="field">
+                                    <label for="pfUniversity">دانشگاه محل تحصیل</label>
+                                    <input type="text" id="pfUniversity" name="university" autocomplete="organization" maxlength="120" placeholder="مثلاً علوم پزشکی تهران">
+                                    <span class="field-error" id="errUniversity" role="alert" hidden></span>
+                                </div>
+                                <div class="field">
+                                    <label for="pfEmail">ایمیل حساب</label>
+                                    <input type="email" id="pfEmail" name="email" autocomplete="email" readonly aria-describedby="emailNote">
+                                    <span class="hint" id="emailNote">ایمیل حساب قابل تغییر نیست؛ اگر لازم است تغییر کند با پشتیبانی تماس بگیر.</span>
+                                </div>
+                            </div>
+
+                            <div class="form-actions">
+                                <button class="submit-btn" id="profileSubmit" type="submit">ذخیرهٔ تغییرات</button>
+                                <button class="btn btn-ghost" id="profileReset" type="button">بازگرداندن مقادیر</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ================= رمز عبور ================= -->
+            <section class="dash-panel" id="viewPassword" role="tabpanel" aria-labelledby="tabPassword" tabindex="0" hidden>
+                <div class="dash-card">
+                    <div class="dash-card-head">
+                        <h2>تغییر رمز عبور</h2>
+                    </div>
+                    <div class="dash-card-body">
+                        <p class="alert alert-error" id="passwordError" role="alert" hidden></p>
+                        <p class="alert alert-info">پس از تغییر رمز، نشستهای دیگر همچنان باز میمانند. اگر میخواهی دستگاههای دیگر خارج شوند، از تب «امنیت» استفاده کن.</p>
+
+                        <form id="passwordForm" novalidate>
+                            <div class="form-grid">
+                                <div class="field">
+                                    <label for="pwCurrent">رمز عبور فعلی <span class="req" aria-hidden="true">*</span></label>
+                                    <input type="password" id="pwCurrent" name="currentPassword" autocomplete="current-password" required>
+                                    <span class="field-error" id="errCurrent" role="alert" hidden></span>
+                                </div>
+                                <div class="field">
+                                    <label for="pwNew">رمز عبور جدید <span class="req" aria-hidden="true">*</span></label>
+                                    <input type="password" id="pwNew" name="newPassword" autocomplete="new-password" minlength="8" required>
+                                    <span class="hint">حداقل ۸ کاراکتر؛ ترکیبی از حرف و عدد امنتر است.</span>
+                                    <span class="field-error" id="errNew" role="alert" hidden></span>
+                                </div>
+                                <div class="field">
+                                    <label for="pwRepeat">تکرار رمز عبور جدید <span class="req" aria-hidden="true">*</span></label>
+                                    <input type="password" id="pwRepeat" name="repeatPassword" autocomplete="new-password" minlength="8" required>
+                                    <span class="field-error" id="errRepeat" role="alert" hidden></span>
+                                </div>
+                            </div>
+
+                            <div class="form-actions">
+                                <button class="submit-btn" id="passwordSubmit" type="submit">ذخیرهٔ رمز عبور جدید</button>
+                                <button class="btn btn-ghost" id="passwordClear" type="button">پاک کردن فرم</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ================= نشانشدهها ================= -->
+            <section class="dash-panel" id="viewBookmarks" role="tabpanel" aria-labelledby="tabBookmarks" tabindex="0" hidden>
+                <div class="dash-card">
+                    <div class="dash-card-head">
+                        <h2>نشانشدههای من</h2>
+                        <span class="muted" id="bookmarksCount"></span>
+                    </div>
+                    <div class="dash-card-body">
+                        <p class="alert alert-error" id="bookmarksError" role="alert" hidden></p>
+                        <div id="bookmarksList"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ================= امنیت ================= -->
+            <section class="dash-panel" id="viewSecurity" role="tabpanel" aria-labelledby="tabSecurity" tabindex="0" hidden>
+                <div class="dash-card">
+                    <div class="dash-card-head">
+                        <h2>نشستهای فعال</h2>
+                    </div>
+                    <div class="dash-card-body">
+                        <p class="alert alert-error" id="securityError" role="alert" hidden></p>
+                        <div class="table-wrap">
+                            <table class="data-table">
+                                <caption class="visually-hidden">فهرست دستگاهها و نشستهای فعال حساب</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">تاریخ ورود</th>
+                                        <th scope="col">آیپی</th>
+                                        <th scope="col">مرورگر</th>
+                                        <th scope="col">وضعیت</th>
+                                        <th scope="col">عملیات</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="sessionsBody"></tbody>
+                            </table>
+                        </div>
+                        <p class="hint">اگر دستگاهی را نمیشناسی، فوراً از آن خارج شو و رمز عبورت را تغییر بده.</p>
+                    </div>
+                </div>
+
+                <div class="dash-card danger-zone">
+                    <div class="dash-card-head">
+                        <h2>حذف حساب کاربری</h2>
+                    </div>
+                    <div class="dash-card-body">
+                        <p class="alert alert-error" id="deleteError" role="alert" hidden></p>
+                        <p>حذف حساب دائمی است: پروفایل، نشانشدهها و دسترسیات به پنل برای همیشه پاک میشود و این کار قابل بازگشت نیست.</p>
+                        <div class="form-actions">
+                            <button class="btn btn-danger" id="deleteAccountBtn" type="button">حذف حساب کاربری</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+
+        <footer class="dash-foot">
+            <p>© ۲۰۲۶ شارکوت (Charcot) — همه حقوق محفوظ است.</p>
+            <p class="muted">مطالب شارکوت برای یادگیری و مرور است و جایگزین قضاوت بالینی یا دستور پزشک نیست.</p>
+        </footer>
+    </div>
+
+    <!-- ================= مودال تأیید حذف حساب ================= -->
+    <div class="modal-backdrop" id="deleteModal" role="alertdialog" aria-modal="true" aria-labelledby="deleteModalTitle" aria-describedby="deleteModalDesc" hidden>
+        <div class="modal-box">
+            <div class="modal-head">
+                <h2 id="deleteModalTitle">تأیید حذف حساب کاربری</h2>
+                <button class="icon-btn" id="deleteModalClose" type="button" aria-label="بستن پنجره">✕</button>
+            </div>
+            <div class="modal-body">
+                <p id="deleteModalDesc">این عملیات برگشتپذیر نیست. برای ادامه، رمز عبورت را وارد کن و کادر تأیید را علامت بزن.</p>
+                <div class="field">
+                    <label for="deletePassword">رمز عبور فعلی <span class="req" aria-hidden="true">*</span></label>
+                    <input type="password" id="deletePassword" name="deletePassword" autocomplete="current-password" required>
+                    <span class="field-error" id="errDeletePassword" role="alert" hidden></span>
+                </div>
+                <label class="check-row" for="deleteConfirmCheck">
+                    <input type="checkbox" id="deleteConfirmCheck" name="deleteConfirmCheck">
+                    <span>میفهمم که حذف حساب دائمی است و همهٔ دادههای من پاک میشود.</span>
+                </label>
+            </div>
+            <div class="modal-foot">
+                <button class="btn btn-ghost" id="deleteCancel" type="button">انصراف</button>
+                <button class="btn btn-danger" id="deleteConfirmBtn" type="button">حذف نهایی حساب</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/main.js"></script>
+    <script src="js/config.js"></script>
+<script src="js/supabase-lite.js"></script>
+<script src="js/charcot-api.js"></script>
+    <script src="js/panel.js"></script>
+
+</body>
+</html>

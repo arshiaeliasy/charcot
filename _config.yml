@@ -1,0 +1,46 @@
+# ============================================================
+#  تنظیمات انتشار روی GitHub Pages
+# ------------------------------------------------------------
+#  این فایل باعث می‌شود GitHub Pages فقط «فایل‌های سایت» را منتشر کند
+#  و کد بک‌اند، ابزارهای توسعه، مستندات و فایل‌های پیکربندی در مخزن
+#  بمانند ولی روی سایت منتشر نشوند.
+#  (فایل‌های داخل مخزن دست‌نخورده می‌مانند؛ فقط منتشر نمی‌شوند.)
+# ============================================================
+
+# اگر با Jekyll مشکلی داشت، می‌توانی این بخش را باز کنی:
+# plugins: []
+
+exclude:
+  # --- بک‌اند و پنل‌ها ---
+  - server
+  - admin.html
+  - panel.html
+  - css/panel.css
+  - js/admin.js
+  - js/panel.js
+  - package.json
+  - supabase/schema.sql
+  # --- انتشار و اجرا ---
+  - deploy
+  - Dockerfile
+  - docker-compose.yml
+  - render.yaml
+  - .dockerignore
+  # --- ابزارهای ساخت و تست ---
+  - tools
+  # --- داده و تنظیمات محرمانه ---
+  - data
+  - backup-charcot
+  - .env
+  - .env.example
+  - .env.production.example
+  - .gitignore
+  # --- مستندات توسعه ---
+  - README.md
+  - BACKEND.md
+  - DATABASE.md
+  - DEPLOY.md
+  - GITHUB-FILES.md
+  - SETUP-SUPABASE.md
+  - js/config.example.js
+  - .vscode

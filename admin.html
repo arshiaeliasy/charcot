@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex,nofollow">
+    <title>پنل مدیریت شارکوت | Charcot Admin</title>
+    <meta name="theme-color" content="#07161B">
+    <link rel="canonical" href="https://arshiaeliasy.github.io/charcot/admin.html">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="شارکوت | Charcot">
+    <meta property="og:locale" content="fa_IR">
+    <meta property="og:title" content="پنل مدیریت شارکوت | Charcot Admin">
+    <meta property="og:description" content="پنل مدیریت محتوا، کاربران و تنظیمات سایت شارکوت.">
+    <meta property="og:image" content="https://arshiaeliasy.github.io/charcot/img/og/index.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="پنل مدیریت شارکوت">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="پنل مدیریت شارکوت | Charcot Admin">
+    <meta name="twitter:description" content="پنل مدیریت محتوا، کاربران و تنظیمات سایت شارکوت.">
+    <meta name="twitter:image" content="https://arshiaeliasy.github.io/charcot/img/og/index.jpg">
+    <link rel="icon" href="img/favicon-32.png" sizes="32x32">
+    <link rel="icon" href="favicon.ico" sizes="any">
+    <link rel="apple-touch-icon" href="img/favicon-180.png">
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/panel.css">
+    <script>
+        try {
+            var theme = localStorage.getItem('charcot-theme');
+            if (!theme && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) theme = 'light';
+            theme = theme || 'dark';
+            document.documentElement.setAttribute('data-theme', theme);
+            var bar = getComputedStyle(document.documentElement).getPropertyValue('--theme-color');
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', (bar && bar.trim()) ? bar.trim() : (theme === 'light' ? '#F1F7F9' : '#07161B'));
+        } catch (e) { /* ignore */ }
+    </script>
+</head>
+<body class="admin-page">
+
+<a class="skip-link" href="#adminMain">پرش به محتوای اصلی</a>
+
+<!-- ============ ورود ادمین ============ -->
+<section class="admin-login-wrap" id="adminLogin" hidden>
+    <div class="admin-login-card">
+        <div class="dt-brand">
+            <img class="dt-logo" src="img/logo-96.png" alt="لوگوی شارکوت" width="44" height="44">
+            <div class="dt-brand-text">
+                <strong>پنل مدیریت شارکوت</strong>
+                <span>دسترسی محدود به مدیر سایت</span>
+            </div>
+        </div>
+
+        <h1>ورود مدیر سایت</h1>
+        <p class="muted">این بخش فقط برای مدیر سایت است. اعضای عادی به این صفحه دسترسی ندارند و ورودشان رد می‌شود.</p>
+
+        <div id="adminLoginNotice" class="alert alert-info" role="status" hidden></div>
+
+        <form id="adminLoginForm" autocomplete="on">
+            <div class="field">
+                <label for="adminIdentifier">نام کاربری مدیر</label>
+                <input type="text" id="adminIdentifier" name="identifier" autocomplete="username" required>
+            </div>
+            <div class="field">
+                <label for="adminPassword">رمز عبور</label>
+                <input type="password" id="adminPassword" name="password" autocomplete="current-password" required>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary btn-block" id="adminLoginBtn">ورود به پنل مدیریت</button>
+            </div>
+        </form>
+
+        <p class="admin-login-note">
+            رمز را فراموش کرده‌ای؟ از خط فرمان این دستور را اجرا کن:
+            <code>npm run admin:password</code>
+        </p>
+        <p class="admin-login-note"><a href="index.html">← بازگشت به سایت</a></p>
+    </div>
+</section>
+
+<!-- ============ داشبورد ادمین ============ -->
+<div class="dash-shell" id="adminDash" hidden>
+    <header class="dash-topbar">
+        <a class="dt-brand" href="index.html">
+            <img class="dt-logo" src="img/logo-96.png" alt="لوگوی شارکوت" width="38" height="38">
+            <div class="dt-brand-text">
+                <strong>پنل مدیریت شارکوت</strong>
+                <span>ویرایش محتوا، کاربران و تنظیمات</span>
+            </div>
+        </a>
+
+        <div class="dt-user">
+            <span class="dt-avatar" id="adminAvatar" aria-hidden="true">م</span>
+            <div class="dt-user-meta">
+                <strong id="adminName">مدیر سایت</strong>
+                <span class="badge badge-admin">مدیر</span>
+            </div>
+        </div>
+
+        <div class="dt-actions">
+            <button class="icon-btn" id="themeBtn" type="button" aria-label="تغییر تم" title="حالت روشن">☀️</button>
+            <a class="btn btn-ghost btn-sm" href="index.html">مشاهدهٔ سایت</a>
+            <a class="btn btn-ghost btn-sm" href="panel.html">پنل کاربری</a>
+            <button class="btn btn-danger btn-sm" type="button" id="adminLogoutBtn">خروج</button>
+        </div>
+    </header>
+
+    <div class="dash-tabs" role="tablist" aria-label="بخش‌های پنل مدیریت">
+        <button class="dash-tab active" type="button" role="tab" aria-selected="true" data-tab="overview" aria-controls="panel-overview" id="tab-overview">نمای کلی</button>
+        <button class="dash-tab" type="button" role="tab" aria-selected="false" data-tab="content" aria-controls="panel-content" id="tab-content">محتوای بخش‌ها</button>
+        <button class="dash-tab" type="button" role="tab" aria-selected="false" data-tab="users" aria-controls="panel-users" id="tab-users">کاربران</button>
+        <button class="dash-tab" type="button" role="tab" aria-selected="false" data-tab="settings" aria-controls="panel-settings" id="tab-settings">تنظیمات سایت</button>
+        <button class="dash-tab" type="button" role="tab" aria-selected="false" data-tab="security" aria-controls="panel-security" id="tab-security">امنیت و بازیابی</button>
+    </div>
+
+    <main id="adminMain">
+
+        <!-- ---------- نمای کلی ---------- -->
+        <section class="dash-panel" role="tabpanel" id="panel-overview" aria-labelledby="tab-overview" data-panel="overview">
+            <div class="dash-grid dash-grid-4" id="ovCounts"></div>
+
+            <div class="dash-grid dash-grid-2">
+                <div class="dash-card">
+                    <div class="dash-card-head">
+                        <h2>آخرین اعضای ثبت‌نام‌شده</h2>
+                    </div>
+                    <div class="dash-card-body">
+                        <div class="table-wrap">
+                            <table class="data-table">
+                                <thead>
+                                    <tr><th>نام</th><th>نام کاربری</th><th>وضعیت</th><th>تاریخ عضویت</th></tr>
+                                </thead>
+                                <tbody id="ovRecentUsers"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="dash-card">
+                    <div class="dash-card-head">
+                        <h2>آخرین رویدادها</h2>
+                    </div>
+                    <div class="dash-card-body">
+                        <div class="table-wrap">
+                            <table class="data-table">
+                                <thead>
+                                    <tr><th>زمان</th><th>کار</th><th>توضیح</th></tr>
+                                </thead>
+                                <tbody id="ovAudit"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="dash-card">
+                <div class="dash-card-head">
+                    <h2>ابزارهای نگهداری</h2>
+                    <div class="dash-card-actions">
+                        <button class="btn btn-primary btn-sm" type="button" id="ovReindexBtn">بازسازی ایندکس جستجو</button>
+                        <button class="btn btn-ghost btn-sm" type="button" id="ovExportBtn">دریافت پشتیبان JSON</button>
+                    </div>
+                </div>
+                <div class="dash-card-body">
+                    <div class="kv-list">
+                        <div class="kv-row"><span class="kv-k">نسخهٔ محتوا</span><span class="kv-v" id="ovHash">—</span></div>
+                        <div class="kv-row"><span class="kv-k">آخرین همگام‌سازی محتوا</span><span class="kv-v" id="ovSeeded">—</span></div>
+                        <div class="kv-row"><span class="kv-k">آخرین بازسازی ایندکس</span><span class="kv-v" id="ovIndexAt">—</span></div>
+                    </div>
+                    <div class="alert alert-info" id="ovNotice" role="status" hidden></div>
+                </div>
+            </div>
+
+            <div class="dash-card" id="ovSyncCard">
+                <div class="dash-card-head">
+                    <h2>پشتیبان ابری (گیت‌هاب)</h2>
+                    <div class="dash-card-actions">
+                        <button class="btn btn-primary btn-sm" type="button" id="ovSyncBtn">ذخیرهٔ فوری پشتیبان</button>
+                    </div>
+                </div>
+                <div class="dash-card-body">
+                    <div class="kv-list">
+                        <div class="kv-row"><span class="kv-k">وضعیت همگام‌سازی</span><span class="kv-v" id="ovSyncState">—</span></div>
+                        <div class="kv-row"><span class="kv-k">آخرین ذخیره</span><span class="kv-v" id="ovSyncPush">—</span></div>
+                        <div class="kv-row"><span class="kv-k">آخرین بازگردانی</span><span class="kv-v" id="ovSyncPull">—</span></div>
+                        <div class="kv-row"><span class="kv-k">تعداد ذخیره‌ها</span><span class="kv-v" id="ovSyncCount">—</span></div>
+                    </div>
+                    <p class="hint">
+                        روی هاست‌های رایگان (مثل Render) دیسک پایدار وجود ندارد؛ با فعال‌کردن همگام‌سازی،
+                        دیتابیس با هر تغییر مهم در مخزن گیت‌هاب شما ذخیره و در شروع بعدی بازگردانده می‌شود.
+                        برای فعال‌سازی، <code>GITHUB_BACKUP_REPO</code>، <code>GITHUB_BACKUP_TOKEN</code> و
+                        <code>GITHUB_BACKUP_KEY</code> را در تنظیمات سرور بگذار.
+                    </p>
+                    <div class="alert alert-info" id="ovSyncNotice" role="status" hidden></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ---------- محتوا ---------- -->
+        <section class="dash-panel hidden" role="tabpanel" id="panel-content" aria-labelledby="tab-content" data-panel="content">
+            <div class="dash-card">
+                <div class="dash-card-head">
+                    <h2>انتخاب بخش سایت</h2>
+                </div>
+                <div class="dash-card-body">
+                    <div class="list-toolbar">
+                        <div class="field search-field">
+                            <label for="pageSelect">صفحهٔ سایت</label>
+                            <select id="pageSelect"></select>
+                        </div>
+                        <button class="btn btn-ghost btn-sm" type="button" id="reloadItemsBtn">به‌روزرسانی فهرست</button>
+                        <button class="btn btn-primary btn-sm" type="button" id="addItemBtn">➕ افزودن مطلب تازه</button>
+                        <button class="btn btn-ghost btn-sm" type="button" id="importBtn" hidden>⬇️ وارد کردن محتوای اولیه</button>
+                    </div>
+                    <div class="alert alert-info" id="contentNotice" role="status" hidden></div>
+                </div>
+            </div>
+
+            <div class="dash-card">
+                <div class="dash-card-head">
+                    <h2>مشخصات صفحه</h2>
+                </div>
+                <div class="dash-card-body">
+                    <form id="pageForm">
+                        <div class="form-grid form-grid-2">
+                            <div class="field">
+                                <label for="pageTitleInput">عنوان صفحه</label>
+                                <input type="text" id="pageTitleInput" maxlength="200">
+                            </div>
+                            <div class="field">
+                                <label for="pageStatusSelect">وضعیت نمایش</label>
+                                <select id="pageStatusSelect">
+                                    <option value="published">منتشرشده</option>
+                                    <option value="hidden">پنهان</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="field">
+                            <label for="pageDescInput">توضیح صفحه (زیر عنوان)</label>
+                            <textarea id="pageDescInput" rows="2" maxlength="500"></textarea>
+                        </div>
+                        <div class="form-actions">
+                            <button class="btn btn-primary" type="submit" id="pageSaveBtn">ذخیرهٔ مشخصات صفحه</button>
+                            <a class="btn btn-ghost" id="pageViewLink" href="#" target="_blank" rel="noopener">مشاهدهٔ صفحه</a>
+                            <span class="hint" id="pageMetaInfo"></span>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <div class="dash-card">
+                <div class="dash-card-head">
+                    <h2>مطالب این بخش</h2>
+                    <div class="dash-card-actions">
+                        <span class="hint">با دکمه‌های ▲ ▼ ترتیب مطالب را تغییر بده.</span>
+                    </div>
+                </div>
+                <div class="dash-card-body">
+                    <div class="item-rows" id="itemList"></div>
+                    <div class="empty-state" id="itemEmpty" hidden>
+                        <span aria-hidden="true">📄</span>
+                        <p>این بخش هنوز مطلبی ندارد. با «افزودن مطلب تازه» شروع کن.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ---------- کاربران ---------- -->
+        <section class="dash-panel hidden" role="tabpanel" id="panel-users" aria-labelledby="tab-users" data-panel="users">
+            <div class="dash-card">
+                <div class="dash-card-head">
+                    <h2>اعضای سایت</h2>
+                    <div class="dash-card-actions">
+                        <span class="hint">اعضا همیشه «عضو» می‌مانند و دسترسی مدیریتی ندارند.</span>
+                    </div>
+                </div>
+                <div class="dash-card-body">
+                    <div class="list-toolbar">
+                        <div class="field search-field">
+                            <label for="userSearch">جست‌وجو</label>
+                            <input type="search" id="userSearch" placeholder="نام، نام کاربری، ایمیل یا موبایل">
+                        </div>
+                        <div class="field">
+                            <label for="userStatusFilter">وضعیت</label>
+                            <select id="userStatusFilter">
+                                <option value="">همه</option>
+                                <option value="active">فعال</option>
+                                <option value="disabled">غیرفعال</option>
+                            </select>
+                        </div>
+                        <button class="btn btn-primary btn-sm" type="button" id="userSearchBtn">جست‌وجو</button>
+                    </div>
+                    <div class="alert alert-info" id="userNotice" role="status" hidden></div>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>نام</th>
+                                    <th>نام کاربری</th>
+                                    <th>ایمیل</th>
+                                    <th>موبایل</th>
+                                    <th>دانشگاه</th>
+                                    <th>وضعیت</th>
+                                    <th>عضویت</th>
+                                    <th>آخرین ورود</th>
+                                    <th>نشان‌ها</th>
+                                    <th>عملیات</th>
+                                </tr>
+                            </thead>
+                            <tbody id="userTableBody"></tbody>
+                        </table>
+                    </div>
+                    <div class="pager">
+                        <button class="btn btn-ghost btn-sm" type="button" id="userPrevBtn">قبلی</button>
+                        <span class="hint" id="userPageInfo">—</span>
+                        <button class="btn btn-ghost btn-sm" type="button" id="userNextBtn">بعدی</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ---------- تنظیمات سایت ---------- -->
+        <section class="dash-panel hidden" role="tabpanel" id="panel-settings" aria-labelledby="tab-settings" data-panel="settings">
+            <form id="settingsForm">
+                <div class="dash-card">
+                    <div class="dash-card-head"><h2>عنوان و توضیح سایت</h2></div>
+                    <div class="dash-card-body">
+                        <div class="field">
+                            <label for="setSiteTitle">عنوان سایت (تب مرورگر)</label>
+                            <input type="text" id="setSiteTitle" maxlength="200">
+                        </div>
+                        <div class="field">
+                            <label for="setSiteDesc">توضیح سایت (متا دیسکریپشن)</label>
+                            <textarea id="setSiteDesc" rows="2" maxlength="500"></textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="dash-card">
+                    <div class="dash-card-head"><h2>نوار اطلاعیه</h2></div>
+                    <div class="dash-card-body">
+                        <div class="check-row">
+                            <input type="checkbox" id="setAnnEnabled">
+                            <label for="setAnnEnabled">نمایش نوار اطلاعیه در بالای همهٔ صفحه‌ها</label>
+                        </div>
+                        <div class="form-grid form-grid-2">
+                            <div class="field">
+                                <label for="setAnnType">نوع پیام</label>
+                                <select id="setAnnType">
+                                    <option value="info">اطلاع‌رسانی</option>
+                                    <option value="warn">هشدار</option>
+                                    <option value="success">خبر خوب</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label for="setAnnLink">لینک (اختیاری)</label>
+                                <input type="text" id="setAnnLink" maxlength="400" placeholder="مثلاً clinical-notes.html">
+                            </div>
+                        </div>
+                        <div class="field">
+                            <label for="setAnnText">متن اطلاعیه</label>
+                            <input type="text" id="setAnnText" maxlength="400">
+                        </div>
+                        <div class="field">
+                            <label for="setAnnLinkLabel">متن لینک</label>
+                            <input type="text" id="setAnnLinkLabel" maxlength="80" placeholder="بیشتر بدانید">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="dash-card">
+                    <div class="dash-card-head"><h2>بخش هیرو صفحهٔ اصلی</h2></div>
+                    <div class="dash-card-body">
+                        <div class="field">
+                            <label for="setHeroBadge">نشان بالای عنوان</label>
+                            <input type="text" id="setHeroBadge" maxlength="140">
+                        </div>
+                        <div class="field">
+                            <label for="setHeroTitle">عنوان اصلی (HTML ساده مجاز است)</label>
+                            <input type="text" id="setHeroTitle" maxlength="400">
+                        </div>
+                        <div class="field">
+                            <label for="setHeroText">متن توضیحی</label>
+                            <textarea id="setHeroText" rows="3" maxlength="800"></textarea>
+                        </div>
+                        <div class="field">
+                            <label for="setHeroNotes">موارد کوتاه زیر دکمه‌ها (هر خط یک مورد)</label>
+                            <textarea id="setHeroNotes" rows="3"></textarea>
+                        </div>
+                        <div class="form-grid form-grid-2">
+                            <div class="field">
+                                <label for="setHeroCta1">متن دکمهٔ اصلی</label>
+                                <input type="text" id="setHeroCta1" maxlength="80">
+                            </div>
+                            <div class="field">
+                                <label for="setHeroCta2">متن دکمهٔ دوم</label>
+                                <input type="text" id="setHeroCta2" maxlength="80">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="dash-card">
+                    <div class="dash-card-head">
+                        <h2>آمار صفحهٔ اصلی</h2>
+                        <div class="dash-card-actions">
+                            <button class="btn btn-ghost btn-sm" type="button" id="addStatBtn">➕ افزودن آمار</button>
+                        </div>
+                    </div>
+                    <div class="dash-card-body">
+                        <div id="statsRows"></div>
+                    </div>
+                </div>
+
+                <div class="dash-card">
+                    <div class="dash-card-head">
+                        <h2>پرسش‌های متداول</h2>
+                        <div class="dash-card-actions">
+                            <button class="btn btn-ghost btn-sm" type="button" id="addFaqBtn">➕ افزودن پرسش</button>
+                        </div>
+                    </div>
+                    <div class="dash-card-body">
+                        <div id="faqRows"></div>
+                    </div>
+                </div>
+
+                <div class="dash-card">
+                    <div class="dash-card-head"><h2>فوتر</h2></div>
+                    <div class="dash-card-body">
+                        <div class="field">
+                            <label for="setFooterAbout">معرفی کوتاه در فوتر</label>
+                            <textarea id="setFooterAbout" rows="2" maxlength="500"></textarea>
+                        </div>
+                        <div class="form-grid form-grid-2">
+                            <div class="field">
+                                <label for="setFooterTagline">شعار فوتر</label>
+                                <input type="text" id="setFooterTagline" maxlength="120">
+                            </div>
+                            <div class="field">
+                                <label for="setFooterCopyright">متن کپی‌رایت</label>
+                                <input type="text" id="setFooterCopyright" maxlength="220">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="dash-card">
+                    <div class="dash-card-body">
+                        <div class="alert alert-info" id="settingsNotice" role="status" hidden></div>
+                        <div class="form-actions">
+                            <button class="btn btn-primary" type="submit" id="settingsSaveBtn">ذخیرهٔ تنظیمات سایت</button>
+                            <button class="btn btn-ghost" type="button" id="settingsReloadBtn">بازخوانی از سرور</button>
+                        </div>
+                    </div>
+                </div>
+            </form>
+        </section>
+
+        <!-- ---------- امنیت ---------- -->
+        <section class="dash-panel hidden" role="tabpanel" id="panel-security" aria-labelledby="tab-security" data-panel="security">
+            <div class="dash-card" id="resetQueueCard">
+                <div class="dash-card-head">
+                    <h2>درخواست‌های بازیابی رمز اعضا</h2>
+                    <div class="dash-card-actions">
+                        <button class="btn btn-ghost btn-sm" type="button" id="reloadResetsBtn">به‌روزرسانی</button>
+                    </div>
+                </div>
+                <div class="dash-card-body">
+                    <div class="alert alert-info" id="resetReqNotice" role="status" hidden></div>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr><th>کاربر</th><th>ایمیل</th><th>وضعیت درخواست</th><th>تاریخ</th><th>عملیات</th></tr>
+                            </thead>
+                            <tbody id="resetReqTable"></tbody>
+                        </table>
+                    </div>
+                    <p class="hint">
+                        سامانه ایمیل ندارد؛ وقتی درخواستی تأیید شود، یک لینک یک‌بارمصرف (۴۵ دقیقه) ساخته می‌شود
+                        که باید خودت آن را برای کاربر بفرستی (تلگرام، واتس‌اپ و ...).
+                    </p>
+                </div>
+            </div>
+
+            <div class="dash-grid dash-grid-2">
+                <div class="dash-card">
+                    <div class="dash-card-head"><h2>تغییر رمز مدیر</h2></div>
+                    <div class="dash-card-body">
+                        <form id="adminPwForm">
+                            <div class="field">
+                                <label for="curPw">رمز عبور فعلی</label>
+                                <input type="password" id="curPw" autocomplete="current-password">
+                            </div>
+                            <div class="field">
+                                <label for="newPw">رمز عبور جدید (حداقل ۸ کاراکتر)</label>
+                                <input type="password" id="newPw" autocomplete="new-password">
+                            </div>
+                            <div class="field">
+                                <label for="newPw2">تکرار رمز جدید</label>
+                                <input type="password" id="newPw2" autocomplete="new-password">
+                            </div>
+                            <div class="alert alert-info" id="pwNotice" role="status" hidden></div>
+                            <div class="form-actions">
+                                <button class="btn btn-primary" type="submit" id="pwSaveBtn">تغییر رمز مدیر</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <div class="dash-card">
+                    <div class="dash-card-head">
+                        <h2>گزارش رویدادهای امنیتی</h2>
+                        <div class="dash-card-actions">
+                            <button class="btn btn-ghost btn-sm" type="button" id="reloadAuditBtn">به‌روزرسانی</button>
+                        </div>
+                    </div>
+                    <div class="dash-card-body">
+                        <div class="table-wrap">
+                            <table class="data-table">
+                                <thead>
+                                    <tr><th>زمان</th><th>کاربر</th><th>رویداد</th><th>جزئیات</th></tr>
+                                </thead>
+                                <tbody id="auditTable"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+</div>
+
+<!-- ============ مودال ویرایش مطلب ============ -->
+<div class="modal-backdrop" id="itemModal" hidden>
+    <div class="modal-box modal-lg" role="dialog" aria-modal="true" aria-labelledby="itemModalTitle">
+        <div class="modal-head">
+            <h2 id="itemModalTitle">ویرایش مطلب</h2>
+            <button class="btn btn-ghost btn-sm" type="button" id="itemCloseBtn" aria-label="بستن">✕</button>
+        </div>
+        <div class="modal-body">
+            <form id="itemForm">
+                <input type="hidden" id="itemId">
+                <div class="form-grid form-grid-2">
+                    <div class="field">
+                        <label for="itemTitle">عنوان <span class="req">*</span></label>
+                        <input type="text" id="itemTitle" maxlength="200" required>
+                    </div>
+                    <div class="field">
+                        <label for="itemIcon">آیکون (ایموجی)</label>
+                        <input type="text" id="itemIcon" maxlength="8" placeholder="🧪">
+                    </div>
+                </div>
+                <div class="form-grid form-grid-2">
+                    <div class="field">
+                        <label for="itemStatus">وضعیت</label>
+                        <select id="itemStatus">
+                            <option value="published">نمایش داده شود</option>
+                            <option value="hidden">پنهان</option>
+                        </select>
+                    </div>
+                    <div class="field" id="itemLevelField">
+                        <label for="itemLevel">سطح تیتر (برای صفحه‌های سرفصل‌محور)</label>
+                        <select id="itemLevel">
+                            <option value="2">تیتر ۲</option>
+                            <option value="3" selected>تیتر ۳</option>
+                            <option value="4">تیتر ۴</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="itemSubtitle">زیرعنوان (اختیاری)</label>
+                    <input type="text" id="itemSubtitle" maxlength="300">
+                </div>
+                <div class="field">
+                    <label for="itemBody">متن مطلب (HTML مجاز: p، ul، li، strong، a، div با کلاس‌های tip-box، info-box، chip-row)</label>
+                    <div class="editor">
+                        <div class="editor-toolbar" id="itemToolbar">
+                            <button class="ed-btn" type="button" data-cmd="p">پاراگراف</button>
+                            <button class="ed-btn" type="button" data-cmd="h4">تیتر</button>
+                            <button class="ed-btn" type="button" data-cmd="strong">پررنگ</button>
+                            <button class="ed-btn" type="button" data-cmd="em">مورب</button>
+                            <button class="ed-btn" type="button" data-cmd="ul">فهرست</button>
+                            <button class="ed-btn" type="button" data-cmd="li">مورد فهرست</button>
+                            <button class="ed-btn" type="button" data-cmd="tip">جعبهٔ نکته</button>
+                            <button class="ed-btn" type="button" data-cmd="info">جعبهٔ اطلاعات</button>
+                            <button class="ed-btn" type="button" data-cmd="chips">چیپ‌ها</button>
+                            <button class="ed-btn" type="button" data-cmd="link">لینک</button>
+                            <button class="ed-btn" type="button" data-cmd="preview">پیش‌نمایش</button>
+                        </div>
+                        <textarea class="editor-area" id="itemBody" rows="14" spellcheck="false"></textarea>
+                        <div class="editor-preview" id="itemPreview" hidden></div>
+                    </div>
+                </div>
+                <p class="hint" id="itemModalHint"></p>
+                <div class="alert alert-info" id="itemNotice" role="status" hidden></div>
+            </form>
+        </div>
+        <div class="modal-foot">
+            <button class="btn btn-primary" type="button" id="itemSaveBtn">ذخیره</button>
+            <button class="btn btn-ghost" type="button" id="itemCancelBtn">انصراف</button>
+        </div>
+    </div>
+</div>
+
+<!-- ============ مودال ویرایش کاربر ============ -->
+<div class="modal-backdrop" id="userModal" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="userModalTitle">
+        <div class="modal-head">
+            <h2 id="userModalTitle">ویرایش کاربر</h2>
+            <button class="btn btn-ghost btn-sm" type="button" id="userCloseBtn" aria-label="بستن">✕</button>
+        </div>
+        <div class="modal-body">
+            <form id="userForm">
+                <input type="hidden" id="userId">
+                <div class="field">
+                    <label for="userFullname">نام و نام خانوادگی</label>
+                    <input type="text" id="userFullname" maxlength="80">
+                </div>
+                <div class="field">
+                    <label for="userEmail">ایمیل</label>
+                    <input type="email" id="userEmail" maxlength="190">
+                </div>
+                <div class="form-grid form-grid-2">
+                    <div class="field">
+                        <label for="userPhone">موبایل</label>
+                        <input type="tel" id="userPhone" maxlength="11">
+                    </div>
+                    <div class="field">
+                        <label for="userStatus">وضعیت</label>
+                        <select id="userStatus">
+                            <option value="active">فعال</option>
+                            <option value="disabled">غیرفعال</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="userUniversity">دانشگاه</label>
+                    <input type="text" id="userUniversity" maxlength="120">
+                </div>
+                <div class="kv-list" id="userMeta"></div>
+                <div class="alert alert-info" id="userEditNotice" role="status" hidden></div>
+            </form>
+        </div>
+        <div class="modal-foot">
+            <button class="btn btn-primary" type="button" id="userSaveBtn">ذخیره</button>
+            <button class="btn btn-ghost" type="button" id="userCancelBtn">انصراف</button>
+        </div>
+    </div>
+</div>
+
+<!-- ============ مودال تأیید ============ -->
+<div class="modal-backdrop" id="confirmModal" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+        <div class="modal-head">
+            <h2 id="confirmTitle">تأیید عملیات</h2>
+        </div>
+        <div class="modal-body">
+            <p id="confirmText">مطمئنی؟</p>
+        </div>
+        <div class="modal-foot">
+            <button class="btn btn-danger" type="button" id="confirmOk">بله، انجام بده</button>
+            <button class="btn btn-ghost" type="button" id="confirmCancel">انصراف</button>
+        </div>
+    </div>
+</div>
+
+<script src="js/main.js"></script>
+<script src="js/config.js"></script>
+<script src="js/supabase-lite.js"></script>
+<script src="js/charcot-api.js"></script>
+<script src="js/admin.js"></script>
+</body>
+</html>

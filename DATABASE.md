@@ -1,67 +1,74 @@
-# 🗄️ راهنمای دیتابیس (Supabase)
+# 🗄️ دیتابیس شارکوت (SQLite)
 
-سایت شارکوت از **Supabase** برای ورود/ثبت‌نام و ذخیره پروفایل کاربران استفاده می‌کند.
-این فایل مرحله‌به‌مرحله توضیح می‌دهد چطور دیتابیس را درست راه‌اندازی کنی.
+سایت شارکوت از **SQLite داخلی خود Node.js** (`node:sqlite`) استفاده می‌کند؛ نه سرور دیتابیس جداگانه لازم است و نه `npm install`.
+همهٔ داده‌ها در یک فایل است:
 
-> فایل SQL آماده: [`supabase/schema.sql`](supabase/schema.sql)
+```
+data/charcot.db
+```
+
+> ⚠️ نسخهٔ قبلی سایت از **Supabase** استفاده می‌کرد. آن روش کنار گذاشته شده و فایل‌هایش
+> (`supabase/schema.sql` و `js/vendor/supabase.js`) از پروژه **پاک شده‌اند**.
+> برای راهنمای کامل بک‌اند جدید، [BACKEND.md](BACKEND.md) را ببین.
 
 ---
 
-## قدم ۱ — ورود به داشبورد
+## جداول
 
-1. به <https://supabase.com> برو و وارد حساب شو.
-2. پروژهٔ `jpodptieqiqlcohauyjs` را باز کن (همان پروژه‌ای که در سایت تنظیم شده).
-
-## قدم ۲ — ساخت جدول `users`
-
-1. از منوی سمت راست روی **SQL Editor** بزن.
-2. روی **New query** کلیک کن.
-3. کل محتوای فایل `supabase/schema.sql` را کپی-پیست کن.
-4. روی **Run** بزن (پایین-سمت راست) و پیام موفقیت را ببین.
-
-اگر پیام `relation "public.users" already exists` دادی، یعنی جدول از قبل هست؛
-فقط مطمئن شو ستون‌های `username` و `phone` یکتا (unique) هستند و RLS فعال است.
-
-## قدم ۳ — بررسی RLS
-
-1. از منوی **Authentication → Policies** (یا Table Editor → users → Policies) باید ۳ سیاست ببینی:
-   - `users_insert_own` — کاربر فقط خودش را ثبت کند
-   - `users_select_own` — کاربر فقط خودش را بخواند
-   - `users_update_own` — کاربر فقط خودش را ویرایش کند
-2. اگر نبود، دوباره `schema.sql` را Run کن.
-
-## قدم ۴ — تنظیم ایمیل (اختیاری اما پیشنهادی)
-
-1. **Authentication → Sign In / Providers → Email**
-2. برای شروع کار، **Confirm email** را خاموش کن تا ثبت‌نام سریع‌تر تست شود.
-   (بعداً هر وقت خواستی می‌توانی دوباره روشن کنی.)
-   اگر روشن باشد هم سایت کار می‌کند؛ فقط رکورد پروفایل در همان لحظهٔ ثبت‌نام ساخته
-   نمی‌شود و در نخستین ورود موفق به‌صورت خودکار ساخته می‌شود.
-3. **Authentication → URL Configuration**:
-   - Site URL: آدرس اصلی سایت‌ات (مثلاً `https://arshiaeliasy.github.io/charcot/`)
-   - Redirect URLs: همان آدرس را اضافه کن تا لینک بازیابی رمز عبور کار کند.
-     لینک بازیابی به `index.html` برمی‌گردد و سایت خودش فرم «تعیین رمز عبور جدید» را
-     باز می‌کند؛ پس آدرس باید دقیقاً همان صفحهٔ اصلی باشد.
-
-## قدم ۵ — تست ثبت‌نام
-
-1. سایت را باز کن (`index.html`).
-2. تب **ثبت‌نام جدید** را بزن و فرم را با ایمیل و رمز معتبر پر کن.
-3. پیام «ثبت‌نام شما با موفقیت انجام شد!» باید بیاید.
-4. به داشبورد برو: **Authentication → Users** → کاربر جدید را ببین.
-   **Table Editor → users** → رکورد پروفایل (نام، ایمیل، موبایل، دانشگاه) را ببین.
-
-## خطاهای رایج
-
-| پیام خطا | علت | راه‌حل |
+| جدول | کاربرد | ستون‌های مهم |
 |---|---|---|
-| `relation "public.users" does not exist` | جدول ساخته نشده | قدم ۲ را انجام بده |
-| `new row violates row-level security` | RLS یا سیاست ناقص است | قدم ۳ — دوباره `schema.sql` را Run کن |
-| `duplicate key value violates unique constraint` (23505) | نام کاربری یا موبایل تکراری | پیام داخل سایت همین را نشان می‌دهد؛ رفعش کن |
-| ایمیل بازیابی نمی‌آید | Redirect URL تنظیم نشده | قدم ۴ — URL Configuration |
+| `users` | اعضا و مدیر | `fullname`, `username` (یکتا), `email` (یکتا), `phone` (یکتا), `university`, `password_hash`, `role` (`user`/`admin`), `status` (`active`/`disabled`), `failed_attempts`, `locked_until`, `last_login_at`, `created_at`, `updated_at` |
+| `sessions` | نشست‌های فعال | `token` (هش SHA-256 توکن کوکی), `user_id`, `created_at`, `expires_at`, `ip`, `user_agent` |
+| `password_resets` | صف بازیابی رمز | `user_id`, `token_hash`, `status` (`pending`/`approved`/`used`/`expired`/`rejected`), `expires_at`, `used_at` |
+| `pages` | صفحه‌های محتوایی | `slug` (کلید اصلی), `title`, `description`, `sort_order`, `status` |
+| `items` | مطلب‌های هر صفحه | `page_slug`, `item_key` (لنگر یکتا در صفحه), `kind` (`accordion`/`section`), `level`, `ordinal`, `title`, `icon`, `subtitle`, `body_html`, `sort_order`, `status`, `origin` (`static`/`admin`), `edited` |
+| `settings` | تنظیمات سایت | `key` (`site`, `announcement`, `hero`, `stats`, `faq`, `footer`), `value` (JSON) |
+| `bookmarks` | نشان‌شده‌های اعضا | `user_id`, `page_slug`, `item_key`, `title`, `created_at` |
+| `audit_log` | گزارش رویدادها | `actor_id`, `actor_label`, `action`, `target`, `detail`, `ip`, `created_at` |
+| `meta` | فراداده | `schema_version`, `content_hash`, `content_seeded_at`, `search_index_at` |
 
-## نکته امنیتی
+نکته‌های طراحی:
 
-کلید `anon` که در `index.html` است عمومی است و اشتباه نیست؛
-محافظت واقعی از طریق **RLS** انجام می‌شود (همان ۳ سیاست بالا).
-هرگز کلید `service_role` را داخل کد سایت قرار نده.
+* **رمز عبور** با `scrypt` و نمک یکتا هش می‌شود (`scrypt$N$r$p$salt$hash`).
+* **توکن نشست و توکن بازیابی** هرگز خام ذخیره نمی‌شوند؛ فقط هش SHA-256 آن‌ها ذخیره می‌شود. پس اگر فایل دیتابیس لو برود، کسی نمی‌تواند با آن‌ها وارد شود.
+* `items.origin = 'static'` یعنی مطلب از فایل HTML آمده؛ `'admin'` یعنی ادمین ساخته است. حذف مطلب `static` فقط `status` را `hidden` می‌کند (قابل بازگردانی)، ولی مطلب `admin` واقعاً حذف می‌شود.
+* `items.edited` نشان می‌دهد ادمین متن را دست‌کاری کرده است؛ در همگام‌سازی با فایل‌ها (`npm run seed`) این مطلب‌ها دست‌نخورده می‌مانند.
+
+---
+
+## دستورهای کار با دیتابیس
+
+```bash
+npm run init                    # ساخت دیتابیس + بذرپاشی محتوا + ساخت ادمین
+npm run seed                    # همگام‌سازی محتوا با فایل‌های HTML (ویرایش‌های ادمین حفظ می‌شود)
+npm run reindex                 # بازسازی ایندکس جستجو
+npm run stats                   # آمار سریع جدول‌ها
+npm run admin:password          # تغییر رمز ادمین
+```
+
+بررسی سریع با Node:
+
+```bash
+node -e "const {DatabaseSync}=require('node:sqlite');const db=new DatabaseSync('data/charcot.db');console.log(db.prepare('select count(*) n from users').get())"
+```
+
+---
+
+## پشتیبان‌گیری و بازگردانی
+
+```bash
+# پشتیبان (سرور را متوقف کن)
+copy data\charcot.db backup\charcot-1405-01-01.db      # ویندوز
+cp data/charcot.db backup/charcot-$(date +%F).db       # لینوکس/مک
+```
+
+* `data/` و `*.db` در `.gitignore` هستند و روی گیت نمی‌روند (اطلاعات اعضا محرمانه است).
+* پشتیبان JSON محتوا و تنظیمات: پنل ادمین → **نمای کلی** → «دریافت پشتیبان JSON».
+* بازگردانی: فایل `data/charcot.db` را سر جایش برگردان و سرور را دوباره اجرا کن.
+
+---
+
+## تغییر اسکیما در آینده
+
+اسکیمای فعلی در `server/db.mjs` (ثابت `SCHEMA`) تعریف شده و با `CREATE TABLE IF NOT EXISTS` ساخته می‌شود؛ پس اجرای دوبارهٔ سرور روی دیتابیس موجود، داده‌ها را پاک نمی‌کند.
+برای تغییر جدی اسکیما: پشتیبان بگیر، `server/db.mjs` را ویرایش کن، و در صورت نیاز یک اسکریپت مهاجرت کوچک در `server/cli.mjs` اضافه کن (`node server/cli.mjs ...`).

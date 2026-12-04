@@ -1,0 +1,30 @@
+# ============================================================
+#  شارکوت | Charcot — اجرای محلی با داکر
+#  docker compose up -d      →  http://localhost:8080
+#  docker compose logs -f    →  دیدن لاگ‌ها (رمز ادمین هم آنجاست)
+# ============================================================
+services:
+  charcot:
+    build: .
+    image: charcot:latest
+    container_name: charcot
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "8080"
+      DATA_DIR: /app/data
+      SESSION_TTL_DAYS: "30"
+      ALLOW_REGISTRATION: "true"
+      TRUST_PROXY: "0"
+      # رمز ادمین را عوض کن (بار اول با همین ساخته می‌شود)
+      ADMIN_USERNAME: arshia_admin
+      ADMIN_PASSWORD: change-me-please
+    volumes:
+      # داده‌ها (کاربران، نشست‌ها، محتوا) روی همین volume می‌مانند
+      - charcot-data:/app/data
+
+volumes:
+  charcot-data:

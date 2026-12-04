@@ -105,14 +105,14 @@
 
         <!-- ===== هیرو ===== -->
         <section class="hero">
-            <span class="hero-badge">🎓 مرجع تخصصی دانشجویان پزشکی</span>
-            <h1 class="hero-title">از علوم پایه تا <span>کارورزی بالینی</span>، یک مسیر یادگیری کامل</h1>
-            <p>شارکوت؛ درسنامه‌های ساختاریافته، کورس‌های استاجری، کیس‌های واقعی بیمارستانی و بانک سوالات — همه در یک جا و بر اساس رفرنس‌های روز پزشکی.</p>
+            <span class="hero-badge" data-cms="hero.badge">🎓 مرجع تخصصی دانشجویان پزشکی</span>
+            <h1 class="hero-title" data-cms="hero.title">از علوم پایه تا <span>کارورزی بالینی</span>، یک مسیر یادگیری کامل</h1>
+            <p data-cms="hero.text">شارکوت؛ درسنامه‌های ساختاریافته، کورس‌های استاجری، کیس‌های واقعی بیمارستانی و بانک سوالات — همه در یک جا و بر اساس رفرنس‌های روز پزشکی.</p>
             <div class="hero-actions">
-                <a class="btn btn-primary" href="#auth">🚀 شروع یادگیری رایگان</a>
-                <a class="btn btn-ghost" href="#sections">📚 مشاهده بخش‌های آموزشی</a>
+                <a class="btn btn-primary" href="#auth" data-cms="hero.cta_primary">🚀 شروع یادگیری رایگان</a>
+                <a class="btn btn-ghost" href="#sections" data-cms="hero.cta_secondary">📚 مشاهده بخش‌های آموزشی</a>
             </div>
-            <div class="hero-note">
+            <div class="hero-note" data-cms="hero.notes">
                 <span>✅ رایگان و بدون نصب</span>
                 <span>🔍 جستجوی سریع با Ctrl + K</span>
                 <span>🌙 حالت روز و شب</span>
@@ -121,7 +121,7 @@
 
         <!-- ===== آمار ===== -->
         <section class="stats-strip" aria-label="آمار پلتفرم">
-            <div class="stats-grid reveal">
+            <div class="stats-grid reveal" data-cms="stats">
                 <div class="stat-item">
                     <div class="stat-num">۹</div>
                     <div class="stat-label">بخش آموزشی جامع</div>
@@ -254,14 +254,18 @@
             </div>
 
             <div class="auth-section">
-                <!-- پیام وضعیت سرویس ورود (مثلاً وقتی کتابخانهٔ Supabase لود نمی‌شود) -->
+                <!-- پیام وضعیت سرویس ورود (مثلاً وقتی سرور سایت در دسترس نیست) -->
                 <div id="authNotice" class="auth-notice hidden" role="status"></div>
 
                 <!-- نمایش اطلاعات کاربر در صورت ورود -->
                 <div id="userProfile" class="user-logged-box hidden">
                     <h3>خوش آمدید، <span id="welcomeName">کاربر گرامی</span>!</h3>
                     <p id="welcomeDetails">شما با موفقیت وارد حساب کاربری خود شده‌اید.</p>
-                    <button class="logout-btn" type="button" id="logoutBtn">خروج از حساب کاربری</button>
+                    <div class="profile-actions">
+                        <a class="submit-btn profile-link" href="panel.html" id="panelLink">🧑‍💻 پنل کاربری من</a>
+                        <a class="submit-btn profile-link hidden" href="admin.html" id="adminLink">🛠️ پنل مدیریت سایت</a>
+                        <button class="logout-btn" type="button" id="logoutBtn">خروج از حساب کاربری</button>
+                    </div>
                 </div>
 
                 <!-- تب‌های انتخاب فرم -->
@@ -360,8 +364,8 @@
         <!-- ===== سوالات متداول ===== -->
         <section class="features-container">
             <h3 class="features-title">سوالات متداول</h3>
-
-            <div class="accordion-item">
+            <div data-cms="faq">
+                <div class="accordion-item">
                 <button class="accordion-header" type="button" aria-expanded="false">
                     <span>💡 آیا استفاده از شارکوت رایگان است؟</span>
                     <span class="accordion-icon" aria-hidden="true">▼</span>
@@ -410,6 +414,7 @@
                     <p>هر کیس شامل شرح‌حال و سناریوی واقعی بیمار، یافته‌های معاینه، اقدامات تشخیصی، افتراق‌های مهم و در نهایت پاسخ تشریحی با طرح درمان استاندارد است.</p>
                 </div>
             </div>
+            </div>
         </section>
 
         <!-- ===== بنر پایانی ===== -->
@@ -429,7 +434,7 @@
                     <img src="img/logo-96.png" alt="لوگوی شارکوت" loading="lazy" width="38" height="38">
                     <strong>شارکوت | Charcot</strong>
                 </div>
-                <p>پلتفرم هوشمند یادگیری و پژوهش ویژه دانشجویان پزشکی؛ از علوم پایه تا کارورزی بالینی.</p>
+                <p data-cms="footer.about">پلتفرم هوشمند یادگیری و پژوهش ویژه دانشجویان پزشکی؛ از علوم پایه تا کارورزی بالینی.</p>
             </div>
 
             <div class="footer-col">
@@ -472,12 +477,16 @@
 
 
         <div class="footer-bottom">
-            <span class="fb-tag">Educate • Research • Inspire</span>
-            <span>&copy; 2026 شارکوت (Charcot) — همه حقوق محفوظ است.</span>
+            <span class="fb-tag" data-cms="footer.tagline">Educate • Research • Inspire</span>
+            <span data-cms="footer.copyright">&copy; 2026 شارکوت (Charcot) — همه حقوق محفوظ است.</span>
         </div>
     </footer>
 
-    <script src="js/main.js"></script>
+        <script src="js/config.js"></script>
+    <script src="js/supabase-lite.js"></script>
+    <script src="js/charcot-api.js"></script>
+    <script src="js/site-content.js"></script>
+<script src="js/main.js"></script>
     <script src="js/auth.js"></script>
 
 </body>

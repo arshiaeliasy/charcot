@@ -1,0 +1,41 @@
+{
+  "name": "charcot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "شارکوت | Charcot — سایت آموزشی پزشکی + بک‌اند Node/SQLite با پنل کاربری و پنل ادمین",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "start": "node server/index.mjs",
+    "dev": "node --watch server/index.mjs",
+    "init": "node server/cli-init.mjs",
+    "seed": "node server/cli.mjs seed",
+    "reindex": "node server/cli.mjs reindex",
+    "admin:password": "node server/cli.mjs admin-password",
+    "stats": "node server/cli.mjs stats",
+    "backup": "node server/cli.mjs backup",
+    "restore": "node server/cli.mjs restore",
+    "sync": "node server/cli.mjs sync",
+    "sync:pull": "node server/cli.mjs sync-pull",
+    "test": "node tools/server_test.mjs",
+    "test:security": "node tools/security_test.mjs",
+    "test:contract": "node tools/api_contract_test.mjs",
+    "test:ui": "node tools/ui_consistency_test.mjs",
+    "test:panel": "node tools/panel_runtime_test.mjs",
+    "test:sync": "node tools/sync_test.mjs",
+    "test:supabase": "node tools/supabase_api_test.mjs",
+    "seed:supabase": "node tools/make_supabase_seed.mjs",
+    "supabase:config": "node tools/set-supabase-config.mjs",
+    "check:live": "node tools/live_check.mjs",
+    "test:all": "node tools/server_test.mjs && node tools/security_test.mjs && node tools/api_contract_test.mjs && node tools/ui_consistency_test.mjs && node tools/panel_runtime_test.mjs && node tools/sync_test.mjs && node tools/supabase_api_test.mjs"
+  },
+  "keywords": [
+    "charcot",
+    "medical-education",
+    "node",
+    "sqlite"
+  ],
+  "license": "UNLICENSED"
+}
