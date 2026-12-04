@@ -1,4 +1,4 @@
-﻿/* ØªÙˆÙ„ÛŒØ¯ ÙØ§ÛŒÙ„ Ø¨Ø°Ø± Ù…Ø­ØªÙˆØ§ Ø¨Ø±Ø§ÛŒ Supabase Ø§Ø² Ø¯ÛŒØªØ§Ø¨ÛŒØ³ Ù…Ø­Ù„ÛŒ */
+/* ØªÙˆÙ„ÛŒØ¯ ÙØ§ÛŒÙ„ Ø¨Ø°Ø± Ù…Ø­ØªÙˆØ§ Ø¨Ø±Ø§ÛŒ Supabase Ø§Ø² Ø¯ÛŒØªØ§Ø¨ÛŒØ³ Ù…Ø­Ù„ÛŒ */
 import fs from 'node:fs';
 import { openDatabase } from '../server/db.mjs';
 
@@ -14,7 +14,12 @@ const items = db
                 sort_order, status, origin, edited
            FROM items ORDER BY page_slug, sort_order, id`
     )
-    .all();
+    .all()
+    .map((row) => ({
+        ...row,
+        // در SQLite این ستون ۰/۱ است، ولی در Supabase نوع boolean است
+        edited: row.edited === 1 || row.edited === true,
+    }));
 
 const settings = db.prepare('SELECT key, value FROM settings').all().map((row) => ({
     key: row.key,

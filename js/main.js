@@ -280,10 +280,25 @@
     function normalize(text) {
         return String(text)
             .toLowerCase()
-            .replace(/ي/g, 'ی')
+            // نیم‌فاصله و کاراکترهای نامرئی → فاصله
+            .replace(/[\u200b-\u200f\ufeff\u200c]/g, ' ')
+            // اعراب و کشیده (تطویل)
+            .replace(/[\u064b-\u0652\u0670\u0640]/g, '')
+            // یکسان‌سازی حروف عربی/فارسی
+            .replace(/[أإآٱ]/g, 'ا')
+            .replace(/[يى]/g, 'ی')
             .replace(/ك/g, 'ک')
-            .replace(/\u200c/g, ' ')
-            .replace(/[ًٌٍَُِّْ]/g, '')
+            .replace(/[ۀهٔ]/g, 'ه')
+            .replace(/ة/g, 'ه')
+            .replace(/ؤ/g, 'و')
+            .replace(/ئ/g, 'ی')
+            // ارقام فارسی و عربی → لاتین
+            .replace(/[۰-۹]/g, function (digit) {
+                return String(digit.charCodeAt(0) - 1776);
+            })
+            .replace(/[٠-٩]/g, function (digit) {
+                return String(digit.charCodeAt(0) - 1632);
+            })
             .replace(/\s+/g, ' ')
             .trim();
     }
@@ -435,7 +450,79 @@
     }
 
     function queryTerms(q) {
-        return normalize(q).split(' ').filter(function (t) { return t.length > 0; });
+        // مترادف‌های پرکاربرد پزشکی: با جست‌وجوی یک واژه، معادل‌های رایجش هم
+        // جست‌وجو می‌شوند تا کاربر با «کاردیو» مطالب «قلب» را هم پیدا کند.
+        var SYNONYMS = {
+            'قلب': ['کاردیال', 'cardiac', 'کاردیو'],
+            'کاردیو': ['قلب', 'cardiac'],
+            'کاردیال': ['قلب', 'cardiac'],
+            'تنگی نفس': ['دیسپنه', 'dyspnea'],
+            'دیسپنه': ['تنگی نفس', 'dyspnea'],
+            'فشار خون': ['هایپرتنشن', 'hypertension'],
+            'هایپرتنشن': ['فشار خون', 'hypertension'],
+            'قند خون': ['گلوکز', 'glucose'],
+            'گلوکز': ['قند خون', 'glucose'],
+            'سکته': ['استروک', 'stroke', 'سکته مغزی'],
+            'استروک': ['سکته', 'stroke'],
+            'سرطان': ['کانسر', 'cancer', 'تومور'],
+            'کانسر': ['سرطان', 'cancer'],
+            'تومور': ['سرطان', 'cancer'],
+            'التهاب': ['inflammation', 'التهابی'],
+            'کلیه': ['رنال', 'renal', 'کلیوی'],
+            'رنال': ['کلیه', 'renal'],
+            'کبد': ['هپاتیک', 'hepatic', 'کبدی'],
+            'هپاتیک': ['کبد', 'hepatic'],
+            'ریه': ['پولمونر', 'pulmonary', 'ریوی'],
+            'پولمونر': ['ریه', 'pulmonary'],
+            'مغز': ['نورو', 'neuro', 'مغزی'],
+            'نورو': ['مغز', 'neuro'],
+            'عفونت': ['انفکشن', 'infection', 'عفونی'],
+            'انفکشن': ['عفونت', 'infection'],
+            'تب': ['fever'],
+            'درد': ['pain'],
+            'درمان': ['تراپی', 'treatment', 'therapy'],
+            'تراپی': ['درمان', 'therapy'],
+            'تشخیص': ['دیگنوز', 'diagnosis'],
+            'دیگنوز': ['تشخیص', 'diagnosis'],
+            'علائم': ['سیمپتوم', 'symptom', 'نشانه'],
+            'سیمپتوم': ['علائم', 'symptom'],
+            'آزمایش': ['lab', 'لابراتوار'],
+            'عکس': ['رادیوگرافی', 'گرافی'],
+            'رادیوگرافی': ['عکس', 'گرافی'],
+            'نوار قلب': ['ecg', 'ekg', 'الکتروکاردیوگرام'],
+            'ecg': ['نوار قلب', 'ekg'],
+            'سی تی': ['ct'],
+            'ام ار ای': ['mri'],
+            'سونوگرافی': ['اولتراسوند', 'ultrasound'],
+            'اولتراسوند': ['سونوگرافی', 'ultrasound']
+        };
+
+        var normalized = normalize(q);
+        var terms = normalized.split(' ').filter(function (term) {
+            return term.length > 0;
+        });
+        var out = terms.slice();
+
+        function addSynonym(value) {
+            var word = normalize(value);
+            if (!word) return;
+            if (out.indexOf(word) !== -1) return;
+            var marked = '~' + word;
+            if (out.indexOf(marked) === -1) out.push(marked);
+        }
+
+        terms.forEach(function (term) {
+            var list = SYNONYMS[term];
+            if (list) list.forEach(addSynonym);
+        });
+
+        // عبارت‌های چندکلمه‌ای (مثل «تنگی نفس») روی کل عبارت بررسی می‌شوند
+        Object.keys(SYNONYMS).forEach(function (key) {
+            if (key.indexOf(' ') === -1) return;
+            if (normalized.indexOf(key) !== -1) SYNONYMS[key].forEach(addSynonym);
+        });
+
+        return out;
     }
     // امتیازدهی یک بخش: عنوان وزن بیشتری از متن دارد
 
@@ -445,7 +532,12 @@
         const page = normalize(pageTitle || '');
         let score = 0;
         for (let i = 0; i < terms.length; i++) {
-            const t = terms[i];
+            const raw = terms[i];
+            // واژه‌های مترادف با «~» علامت خورده‌اند و اجباری نیستند؛
+            // اگر پیدا شوند امتیاز کمتری می‌دهند، ولی نبودشان نتیجه را حذف نمی‌کند.
+            const optional = raw.charAt(0) === '~';
+            const t = optional ? raw.slice(1) : raw;
+            if (!t) continue;
             const st = stem(t);
             let hit = 0;
             if (title.indexOf(t) !== -1) hit += 12;
@@ -453,8 +545,11 @@
             if (page.indexOf(t) !== -1) hit += 2;
             if (body.indexOf(t) !== -1) hit += 5;
             else if (st !== t && body.indexOf(st) !== -1) hit += 3;
-            if (hit === 0) return 0;   // همهٔ واژه‌ها باید جایی در بخش باشند
-            score += hit;
+            if (hit === 0) {
+                if (optional) continue;
+                return 0; // همهٔ واژه‌های اصلی باید جایی در بخش باشند
+            }
+            score += optional ? Math.max(1, Math.round(hit / 2)) : hit;
         }
         if (sec.title) score += 1;
         return score;
@@ -464,10 +559,10 @@
         len = len || 130;
         if (!term) return '';
         const norm = normalize(text);
-        let needle = term;
+        let needle = String(term).replace(/^~/, '');
         let pos = norm.indexOf(needle);
-        if (pos === -1 && term.length > 4) {
-            needle = stem(term);
+        if (pos === -1 && needle.length > 4) {
+            needle = stem(needle);
             pos = norm.indexOf(needle);
         }
         if (pos === -1) return '';
@@ -481,7 +576,8 @@
     function highlight(frag, terms) {
         let safe = escapeHtml(frag);
         for (let i = 0; i < terms.length; i++) {
-            const t = terms[i];
+            // واژه‌های مترادف با «~» علامت خورده‌اند؛ برای هایلایت بدون علامت لازم‌اند
+            const t = String(terms[i]).replace(/^~/, '');
             if (t.length < 2) continue;
             const esc = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             safe = safe.replace(new RegExp('(' + esc + ')', 'gi'), '<mark>$1</mark>');
@@ -496,32 +592,54 @@
 
     function searchFullText(terms) {
         if (!textIndex) return [];
-        const here = currentPage();
-        const out = [];
-        const pages = Object.keys(textIndex);
-        for (let p = 0; p < pages.length; p++) {
-            const page = pages[p];
-            const info = textIndex[page] || {};
-            const secs = info.sections || [];
-            for (let i = 0; i < secs.length; i++) {
-                const seg = secs[i];
-                const sc = scoreSection(seg, info.title, terms);
-                if (sc > 0) {
-                    out.push({
-                        page: page,
-                        pageTitle: info.title || page,
-                        weight: typeof info.weight === 'number' ? info.weight : 3,
-                        sec: seg,
-                        score: sc + (page === here ? 3 : 0)
-                    });
+
+        function collect(list) {
+            const here = currentPage();
+            const out = [];
+            const pages = Object.keys(textIndex);
+            for (let p = 0; p < pages.length; p++) {
+                const page = pages[p];
+                const info = textIndex[page] || {};
+                const secs = info.sections || [];
+                for (let i = 0; i < secs.length; i++) {
+                    const seg = secs[i];
+                    const sc = scoreSection(seg, info.title, list);
+                    if (sc > 0) {
+                        out.push({
+                            page: page,
+                            pageTitle: info.title || page,
+                            weight: typeof info.weight === 'number' ? info.weight : 3,
+                            sec: seg,
+                            score: sc + (page === here ? 3 : 0)
+                        });
+                    }
                 }
             }
+            out.sort(function (a, b) {
+                if (b.score !== a.score) return b.score - a.score;
+                return a.weight - b.weight;
+            });
+            return out;
         }
-        out.sort(function (a, b) {
-            if (b.score !== a.score) return b.score - a.score;
-            return a.weight - b.weight;
-        });
-        return out;
+
+        let results = collect(terms);
+
+        // اگر چیزی پیدا نشد (مثلاً کاربر «دیسپنه» نوشته و متن‌ها «تنگی نفس» دارند)،
+        // مترادف‌ها را یک‌به‌یک به‌عنوان واژهٔ اصلی دوباره امتحان می‌کنیم.
+        if (!results.length) {
+            const fallback = terms
+                .filter(function (term) {
+                    return term.charAt(0) === '~';
+                })
+                .map(function (term) {
+                    return term.slice(1);
+                });
+            for (let i = 0; i < fallback.length && !results.length; i += 1) {
+                results = collect([fallback[i]]);
+            }
+        }
+
+        return results;
     }
 
     function buildSearchModal() {

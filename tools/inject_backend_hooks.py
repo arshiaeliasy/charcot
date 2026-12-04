@@ -25,12 +25,15 @@ try:
 except Exception:
     pass
 
-SKIP_PAGES = {"admin.html", "panel.html"}
+SKIP_PAGES = {"admin.html", "panel.html", "404.html"}
 MAIN_SCRIPT = '<script src="js/main.js"></script>'
 API_SCRIPT = '<script src="js/charcot-api.js"></script>'
 CONTENT_SCRIPT = '<script src="js/site-content.js"></script>'
 CONFIG_SCRIPT = '<script src="js/config.js"></script>'
 LITE_SCRIPT = '<script src="js/supabase-lite.js"></script>'
+STUDY_SCRIPT = '<script src="js/study-ui.js"></script>'
+STUDY_CSS = '<link rel="stylesheet" href="css/study.css">'
+STYLE_LINK = '<link rel="stylesheet" href="css/style.css">'
 
 
 def read(path):
@@ -58,6 +61,23 @@ def ensure_scripts(text, nl):
         cleaned = re.sub(r"[ \t]*" + re.escape(script) + r"\r?\n?", "", cleaned)
     new_text = cleaned.replace(MAIN_SCRIPT, block + MAIN_SCRIPT, 1)
     return new_text, new_text != text
+
+
+def ensure_study(text, nl):
+    """افزودن استایل و اسکریپت «بستهٔ یادگیری» (نسخهٔ ۲)
+
+    - css/study.css بعد از css/style.css
+    - js/study-ui.js بعد از js/main.js (چون main.js تابع
+      window.charcotRefreshUI را می‌سازد و study-ui آن را می‌پوشاند)
+    """
+    changed = False
+    if STUDY_CSS not in text and STYLE_LINK in text:
+        text = text.replace(STYLE_LINK, STYLE_LINK + nl + "    " + STUDY_CSS, 1)
+        changed = True
+    if STUDY_SCRIPT not in text and MAIN_SCRIPT in text:
+        text = text.replace(MAIN_SCRIPT, MAIN_SCRIPT + nl + "    " + STUDY_SCRIPT, 1)
+        changed = True
+    return text, changed
 
 
 def hook_footer(text, nl):
@@ -167,6 +187,7 @@ def main():
         nl = "\r\n" if "\r\n" in text else "\n"
         before = text
         text, _ = ensure_scripts(text, nl)
+        text, _ = ensure_study(text, nl)
         text, _ = hook_footer(text, nl)
         if page == "index.html":
             text, _ = hook_index(text, nl)

@@ -53,7 +53,7 @@ const ALLOWED_ROOT_FILES = new Set(['favicon.ico', 'robots.txt', 'sitemap.xml', 
 /** پوشه‌هایی که محتوایشان سرو می‌شود */
 const ALLOWED_DIRS = ['css/', 'js/', 'img/', 'fonts/'];
 /** فایل‌های دیگری که لازم است سرو شوند (محتوای عمومی، بدون دادهٔ محرمانه) */
-const ALLOWED_EXTRA_FILES = new Set(['supabase/seed-content.json']);
+const ALLOWED_EXTRA_FILES = new Set(['supabase/seed-content.json', 'supabase/seed-study.json']);
 /** لایهٔ دوم: مسیرهایی که هرگز سرو نمی‌شوند */
 const BLOCKED_PREFIXES = ['server/', 'data/', 'tools/', 'supabase/', 'backup-charcot/', 'node_modules/', '.git/', '.vscode/'];
 const BLOCKED_FILES = new Set([

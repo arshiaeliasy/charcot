@@ -13,7 +13,7 @@
     /* ----------------------------------------------------------
        ۰) ثابتهای عمومی
        ---------------------------------------------------------- */
-    var VIEWS = ['overview', 'profile', 'password', 'bookmarks', 'security'];
+    var VIEWS = ['overview', 'progress', 'quiz', 'cards', 'notes', 'profile', 'password', 'bookmarks', 'security'];
     var DEFAULT_VIEW = 'overview';
     var USERNAME_RE = /^[A-Za-z0-9._-]{3,30}$/;
     var PHONE_RE = /^09[0-9]{9}$/;
@@ -242,6 +242,10 @@
         }
 
         if (view === 'overview') renderOverview();
+        if (view === 'progress') renderProgress();
+        if (view === 'quiz') renderQuiz();
+        if (view === 'cards') renderCards();
+        if (view === 'notes') renderNotes();
         if (view === 'profile') renderProfile();
         if (view === 'bookmarks') renderBookmarks();
         if (view === 'security') renderSessions();
@@ -1161,6 +1165,477 @@
             window.location.reload();
         });
         on($('logoutBtn'), 'click', logout);
+    }
+
+    /* ----------------------------------------------------------
+       ۱۳) بستهٔ یادگیری: پیشرفت، آزمون، فلش‌کارت، یادداشت
+       ---------------------------------------------------------- */
+    var PAGE_LABELS = {
+        'index.html': '🏠 صفحهٔ اصلی',
+        'about-us.html': 'ℹ️ دربارهٔ پلتفرم',
+        'pathophysiology.html': '🔬 فیزیوپاتولوژی',
+        'basic-sciences.html': '🧬 علوم پایه',
+        'pre-internship.html': '📝 پره‌انترنی',
+        'externship.html': '🏥 استاجری',
+        'internship.html': '🩺 اینترنی',
+        'clinical-cases.html': '🧠 بانک کیس‌های بالینی',
+        'clinical-notes.html': '📝 یادداشت‌های بالینی',
+        'case-stroke.html': '🧠 کیس ۱ — سکتهٔ مغزی',
+        'case-acs.html': '🧠 کیس ۲ — سندرم کرونری حاد',
+        'case-sepsis.html': '🧠 کیس ۳ — سپسیس'
+    };
+
+    function studyApi() {
+        if (!api || !api.study) return null;
+        if (api.capabilities && api.capabilities.study === false) return null;
+        return api.study;
+    }
+
+    function toFa(value) {
+        var n = Number(value);
+        if (isNaN(n)) return String(value === undefined || value === null ? '' : value);
+        try {
+            return n.toLocaleString('fa-IR');
+        } catch (e) {
+            return String(n);
+        }
+    }
+
+    function formatDay(value) {
+        if (!value) return '—';
+        try {
+            var date = new Date(value);
+            if (isNaN(date.getTime())) return '—';
+            return date.toLocaleDateString('fa-IR', { year: 'numeric', month: 'long', day: 'numeric' });
+        } catch (e) {
+            return '—';
+        }
+    }
+
+    function dayKey(date) {
+        return date.getFullYear() + '-' + (date.getMonth() + 1) + '-' + date.getDate();
+    }
+
+    function computeStreak(rows) {
+        var days = {};
+        (rows || []).forEach(function (row) {
+            var date = new Date(row.read_at);
+            if (isNaN(date.getTime())) return;
+            days[dayKey(date)] = true;
+        });
+        var cursor = new Date();
+        cursor.setHours(12, 0, 0, 0);
+        if (!days[dayKey(cursor)]) {
+            cursor.setDate(cursor.getDate() - 1);
+            if (!days[dayKey(cursor)]) return 0;
+        }
+        var streak = 0;
+        while (days[dayKey(cursor)]) {
+            streak += 1;
+            cursor.setDate(cursor.getDate() - 1);
+        }
+        return streak;
+    }
+
+    function blockError(id, error) {
+        var el = $(id);
+        if (!el) return;
+        setText(el, '');
+        show(el, false);
+        if (!error) return;
+        var message = error && error.suppress ? '' : (error && error.message) || 'خطایی رخ داد.';
+        if (!message) return;
+        setText(el, message);
+        show(el, true);
+    }
+
+    function textNode(tag, className, value) {
+        var node = document.createElement(tag);
+        if (className) node.className = className;
+        if (value !== undefined) node.textContent = String(value);
+        return node;
+    }
+
+    function trimText(value, max) {
+        var text = String(value || '').replace(/\s+/g, ' ').trim();
+        return text.length > max ? text.slice(0, max - 1) + '…' : text;
+    }
+
+    function noteBox(message) {
+        var box = textNode('div', 'empty-state', message);
+        return box;
+    }
+
+    /* ---------- پیشرفت مطالعه ---------- */
+    function renderProgress() {
+        var s = studyApi();
+        blockError('progressError', null);
+        var pagesBox = $('prPages');
+        var empty = $('prEmpty');
+        if (!s) {
+            blockError('progressError', { message: 'بستهٔ یادگیری در این نسخهٔ سایت فعال نیست. (ابتدا فایل supabase/schema-study.sql را اجرا کن.)' });
+            return;
+        }
+        if (pagesBox) pagesBox.textContent = '';
+
+        s.progress
+            .summary()
+            .then(function (rows) {
+                var total = 0;
+                var read = 0;
+                (rows || []).forEach(function (row) {
+                    total += row.total_items;
+                    read += row.read_items;
+                });
+                setText($('prOverall'), toFa(total ? Math.round((read / total) * 100) : 0) + '٪');
+                setText($('prRead'), toFa(read) + ' / ' + toFa(total));
+                if (pagesBox) {
+                    var any = false;
+                    (rows || []).forEach(function (row) {
+                        if (!row.total_items) return;
+                        any = true;
+                        pagesBox.appendChild(progressRow(row));
+                    });
+                    show(empty, !any);
+                }
+            })
+            .catch(function (error) {
+                blockError('progressError', error);
+            });
+
+        s.progress
+            .list()
+            .then(function (rows) {
+                setText($('prStreak'), toFa(computeStreak(rows)));
+                renderContinue(rows);
+            })
+            .catch(function () {
+                /* بی‌اهمیت */
+            });
+    }
+
+    function progressRow(row) {
+        var percent = row.total_items ? Math.round((row.read_items / row.total_items) * 100) : 0;
+        var wrap = textNode('div', 'st-page-row');
+        var label = textNode('div', 'st-progress-label');
+        var link = document.createElement('a');
+        link.href = row.page_slug;
+        link.textContent = PAGE_LABELS[row.page_slug] || row.page_slug;
+        label.appendChild(link);
+        label.appendChild(
+            textNode('strong', null, toFa(percent) + '٪ (' + toFa(row.read_items) + ' از ' + toFa(row.total_items) + ')')
+        );
+        var bar = textNode('div', 'st-bar');
+        var fill = document.createElement('span');
+        fill.style.width = percent + '%';
+        bar.appendChild(fill);
+        wrap.appendChild(label);
+        wrap.appendChild(bar);
+        return wrap;
+    }
+
+    function renderContinue(rows) {
+        var box = $('prContinue');
+        if (!box) return;
+        box.textContent = '';
+        var latest = null;
+        (rows || []).forEach(function (row) {
+            if (!latest || String(row.read_at) > String(latest.read_at)) latest = row;
+        });
+        if (!latest) return;
+        var card = textNode('div', 'st-next');
+        var text = textNode('div', 'st-next-text');
+        text.appendChild(textNode('span', null, 'ادامه از جایی که رها کردی'));
+        text.appendChild(textNode('strong', null, PAGE_LABELS[latest.page_slug] || latest.page_slug));
+        var link = document.createElement('a');
+        link.className = 'st-btn-solid';
+        link.href = latest.page_slug + '#' + latest.item_key;
+        link.textContent = '↩️ ادامهٔ مطالعه';
+        card.appendChild(text);
+        card.appendChild(link);
+        box.appendChild(card);
+    }
+
+    /* ---------- آزمون‌ها ---------- */
+    function renderQuiz() {
+        var s = studyApi();
+        blockError('quizError', null);
+        var wrap = $('qzTableWrap');
+        var body = $('qzTableBody');
+        var empty = $('qzEmpty');
+        if (!s) {
+            blockError('quizError', { message: 'بستهٔ یادگیری در این نسخهٔ سایت فعال نیست.' });
+            return;
+        }
+
+        s.quiz
+            .stats()
+            .then(function (stats) {
+                setText($('qzPercent'), toFa(stats.percent) + '٪');
+                setText($('qzCorrect'), toFa(stats.correct));
+                setText($('qzAttempted'), toFa(stats.attempted));
+            })
+            .catch(function (error) {
+                blockError('quizError', error);
+            });
+
+        Promise.all([s.quiz.history(30), s.quiz.questions()])
+            .then(function (results) {
+                var attempts = results[0] || [];
+                var questions = results[1] || [];
+                var byId = {};
+                questions.forEach(function (question) {
+                    byId[question.id] = question;
+                });
+                if (body) body.textContent = '';
+                if (!attempts.length) {
+                    show(wrap, false);
+                    show(empty, true);
+                    return;
+                }
+                show(empty, false);
+                show(wrap, true);
+                attempts.forEach(function (attempt) {
+                    var tr = document.createElement('tr');
+                    tr.appendChild(textNode('td', null, formatDay(attempt.created_at)));
+                    var question = byId[attempt.question_id];
+                    tr.appendChild(textNode('td', null, question ? trimText(question.stem, 80) : 'سؤال حذف‌شده'));
+                    tr.appendChild(
+                        textNode(
+                            'td',
+                            attempt.is_correct ? 'is-ok-cell' : 'is-bad-cell',
+                            attempt.is_correct ? '✅ درست' : '❌ نادرست'
+                        )
+                    );
+                    if (body) body.appendChild(tr);
+                });
+            })
+            .catch(function (error) {
+                blockError('quizError', error);
+            });
+    }
+
+    /* ---------- فلش‌کارت‌ها ---------- */
+    function renderCards() {
+        var s = studyApi();
+        blockError('cardsError', null);
+        var box = $('cardsReview');
+        if (!s) {
+            blockError('cardsError', { message: 'بستهٔ یادگیری در این نسخهٔ سایت فعال نیست.' });
+            return;
+        }
+
+        s.cards
+            .deck()
+            .then(function (deck) {
+                var total = deck.length;
+                var due = deck.filter(function (card) {
+                    return card.due;
+                }).length;
+                var fresh = deck.filter(function (card) {
+                    return !card.seen;
+                }).length;
+                setText($('cdTotal'), toFa(total));
+                setText($('cdDue'), toFa(due));
+                setText($('cdNew'), toFa(fresh));
+                if (!box) return;
+                box.textContent = '';
+                if (!total) {
+                    box.appendChild(noteBox('هنوز فلش‌کارتی ثبت نشده است. از پنل ادمین یا بستهٔ اولیه اضافه کن.'));
+                    return;
+                }
+                var queue = deck.filter(function (card) {
+                    return card.due;
+                });
+                if (!queue.length) {
+                    box.appendChild(noteBox('✅ مرور امروز تمام شد. فردا سر بزن تا کارت‌های بعدی برگردند.'));
+                    return;
+                }
+                startCardReview(box, queue, s);
+            })
+            .catch(function (error) {
+                blockError('cardsError', error);
+            });
+    }
+
+    function startCardReview(box, queue, s) {
+        var index = 0;
+
+        function render() {
+            box.textContent = '';
+            if (index >= queue.length) {
+                box.appendChild(noteBox('🎉 همهٔ کارت‌های امروز مرور شد.'));
+                renderCards();
+                return;
+            }
+            var card = queue[index];
+            var meta = textNode('div', 'st-quiz-meta');
+            meta.appendChild(textNode('span', null, 'کارت ' + toFa(index + 1) + ' از ' + toFa(queue.length)));
+            meta.appendChild(textNode('span', null, 'جعبه: ' + (card.box ? toFa(card.box) : '—')));
+            box.appendChild(meta);
+
+            var flash = textNode('div', 'st-flash', card.front);
+            flash.tabIndex = 0;
+            flash.setAttribute('role', 'button');
+            flash.setAttribute('aria-label', 'نمایش پاسخ');
+            box.appendChild(flash);
+
+            var hint = textNode('div', 'st-flash-hint', 'برای دیدن پاسخ، روی کارت بزن.');
+            box.appendChild(hint);
+
+            var flipped = false;
+            var grades = textNode('div', 'st-grades');
+            grades.hidden = true;
+
+            function flip() {
+                if (flipped) return;
+                flipped = true;
+                flash.classList.add('is-back');
+                flash.textContent = card.back || '(پاسخی ثبت نشده)';
+                hint.textContent = card.hint ? '💡 ' + card.hint : 'چقدر خوب یادت بود؟';
+                grades.hidden = false;
+                showBtn.hidden = true;
+            }
+
+            [
+                ['again', '❌ فراموش کردم'],
+                ['good', '🙂 یادم بود'],
+                ['easy', '🚀 خیلی راحت']
+            ].forEach(function (pair) {
+                var btn = textNode('button', 'st-chip', pair[1]);
+                btn.type = 'button';
+                btn.addEventListener('click', function () {
+                    btn.disabled = true;
+                    s.cards
+                        .review(card.id, pair[0])
+                        .then(function () {
+                            index += 1;
+                            render();
+                        })
+                        .catch(function (error) {
+                            btn.disabled = false;
+                            toast((error && error.message) || 'ثبت مرور ممکن نشد.', 'error');
+                        });
+                });
+                grades.appendChild(btn);
+            });
+
+            box.appendChild(grades);
+
+            var showBtn = textNode('button', 'st-btn-solid', 'نمایش پاسخ');
+            showBtn.type = 'button';
+            showBtn.addEventListener('click', flip);
+            box.appendChild(showBtn);
+
+            flash.addEventListener('click', flip);
+            flash.addEventListener('keydown', function (event) {
+                if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    flip();
+                }
+            });
+        }
+
+        render();
+    }
+
+    /* ---------- یادداشت‌ها ---------- */
+    function renderNotes() {
+        var s = studyApi();
+        blockError('notesError', null);
+        var box = $('notesList');
+        var empty = $('notesEmpty');
+        if (!s) {
+            blockError('notesError', { message: 'بستهٔ یادگیری در این نسخهٔ سایت فعال نیست.' });
+            return;
+        }
+        s.notes
+            .list()
+            .then(function (rows) {
+                if (!box) return;
+                box.textContent = '';
+                if (!rows.length) {
+                    show(empty, true);
+                    return;
+                }
+                show(empty, false);
+                rows.forEach(function (row) {
+                    box.appendChild(noteRow(row, s));
+                });
+            })
+            .catch(function (error) {
+                blockError('notesError', error);
+            });
+    }
+
+    function noteRow(row, s) {
+        var item = textNode('div', 'st-note-item');
+        if (row.quote) item.appendChild(textNode('blockquote', null, row.quote));
+        var body = textNode('p', null, row.body);
+        item.appendChild(body);
+
+        var foot = document.createElement('footer');
+        foot.appendChild(textNode('span', null, formatDay(row.created_at)));
+
+        var link = document.createElement('a');
+        link.className = 'st-chip';
+        link.href = row.page_slug + (row.item_key ? '#' + row.item_key : '');
+        link.textContent = '↗ رفتن به مطلب';
+        foot.appendChild(link);
+
+        var editBtn = textNode('button', 'st-chip', '✏️ ویرایش');
+        editBtn.type = 'button';
+        editBtn.addEventListener('click', function () {
+            var area = document.createElement('textarea');
+            area.rows = 3;
+            area.className = 'st-note-edit';
+            area.value = row.body;
+            body.replaceWith(area);
+            editBtn.hidden = true;
+
+            var saveBtn = textNode('button', 'st-chip st-btn-solid', '💾 ذخیره');
+            saveBtn.type = 'button';
+            saveBtn.addEventListener('click', function () {
+                var value = area.value.trim();
+                if (!value) {
+                    toast('متن یادداشت خالی است.', 'info');
+                    return;
+                }
+                saveBtn.disabled = true;
+                s.notes
+                    .save({ id: row.id, page_slug: row.page_slug, item_key: row.item_key, quote: row.quote, body: value })
+                    .then(function () {
+                        toast('یادداشت ذخیره شد.', 'success');
+                        renderNotes();
+                    })
+                    .catch(function (error) {
+                        saveBtn.disabled = false;
+                        toast((error && error.message) || 'ذخیره نشد.', 'error');
+                    });
+            });
+            foot.insertBefore(saveBtn, editBtn);
+            area.focus();
+        });
+        foot.appendChild(editBtn);
+
+        var delBtn = textNode('button', 'st-chip', '🗑 حذف');
+        delBtn.type = 'button';
+        delBtn.addEventListener('click', function () {
+            if (!window.confirm('این یادداشت حذف شود؟')) return;
+            s.notes
+                .remove(row.id)
+                .then(function () {
+                    toast('یادداشت حذف شد.', 'success');
+                    renderNotes();
+                })
+                .catch(function (error) {
+                    toast((error && error.message) || 'حذف نشد.', 'error');
+                });
+        });
+        foot.appendChild(delBtn);
+
+        item.appendChild(foot);
+        return item;
     }
 
     function init() {

@@ -30,6 +30,15 @@ export async function startMockSupabase({ root = process.cwd(), emailConfirm = f
         site_settings: [],
         bookmarks: [],
         audit_log: [],
+        reading_progress: [],
+        notes: [],
+        quiz_questions: [],
+        quiz_answers: [],
+        quiz_attempts: [],
+        flashcards: [],
+        flashcard_reviews: [],
+        glossary: [],
+        page_views: [],
         tokens: new Map(), // token -> {userId, kind: 'access'|'refresh'}
         recoveryRequests: [],
         emailConfirm,
@@ -211,8 +220,53 @@ export async function startMockSupabase({ root = process.cwd(), emailConfirm = f
                 return state.bookmarks.filter((row) => admin || (user && row.user_id === user.id));
             case 'audit_log':
                 return admin ? state.audit_log.slice() : [];
+            case 'reading_progress':
+                return state.reading_progress.filter((row) => admin || (user && row.user_id === user.id));
+            case 'notes':
+                return state.notes.filter((row) => admin || (user && row.user_id === user.id));
+            case 'quiz_questions':
+                return state.quiz_questions.filter((row) => admin || row.status === 'published');
+            case 'quiz_answers':
+                // هیچ سیاستی ندارد: فقط توابع امن به آن دسترسی دارند
+                return [];
+            case 'quiz_attempts':
+                return state.quiz_attempts.filter((row) => admin || (user && row.user_id === user.id));
+            case 'flashcards':
+                return state.flashcards.filter((row) => admin || row.status === 'published');
+            case 'flashcard_reviews':
+                return state.flashcard_reviews.filter((row) => admin || (user && row.user_id === user.id));
+            case 'glossary':
+                return state.glossary.filter((row) => admin || row.status === 'published');
+            case 'page_views':
+                return admin ? state.page_views.slice() : [];
             default:
                 return [];
+        }
+    }
+
+    /** آیا این جدول برای این کاربر خواندنی است؟ (شبیه RLS) */
+    function canRead(table, user) {
+        const admin = isAdmin(user);
+        switch (table) {
+            case 'site_settings':
+            case 'content_pages':
+            case 'content_items':
+            case 'quiz_questions':
+            case 'flashcards':
+            case 'glossary':
+                return true;
+            case 'profiles':
+            case 'bookmarks':
+            case 'reading_progress':
+            case 'notes':
+            case 'quiz_attempts':
+            case 'flashcard_reviews':
+                return !!user || admin;
+            case 'audit_log':
+            case 'page_views':
+                return admin;
+            default:
+                return false;
         }
     }
 
@@ -229,6 +283,15 @@ export async function startMockSupabase({ root = process.cwd(), emailConfirm = f
                 return admin;
             case 'bookmarks':
                 return !!user;
+            case 'reading_progress':
+            case 'notes':
+            case 'quiz_attempts':
+            case 'flashcard_reviews':
+                return !!user;
+            case 'quiz_questions':
+            case 'flashcards':
+            case 'glossary':
+                return admin;
             case 'audit_log':
                 return action === 'insert' ? !!user : admin;
             default:
@@ -389,6 +452,136 @@ export async function startMockSupabase({ root = process.cwd(), emailConfirm = f
                     );
                     return json(res, 200, profile ? profile.email : null);
                 }
+
+                const rpcUser = authUser(req);
+                const fn = rpcMatch[1];
+
+                /* ---------- بستهٔ یادگیری ---------- */
+                if (fn === 'track_view') {
+                    const raw = String((body && body.p_path) || '');
+                    let target = raw.toLowerCase().replace(/[?#].*$/, '').replace(/^.*\//, '');
+                    if (!target) target = 'index.html';
+                    if (!/^[a-z0-9._-]{1,80}$/.test(target)) return json(res, 200, null);
+                    const known =
+                        ['index.html', 'admin.html', 'panel.html', '404.html'].includes(target) ||
+                        state.content_pages.some((row) => row.slug === target);
+                    if (!known) target = 'other';
+                    const day = nowIso().slice(0, 10);
+                    const existing = state.page_views.find((row) => row.day === day && row.path === target);
+                    if (existing) existing.hits += 1;
+                    else state.page_views.push({ day, path: target, hits: 1 });
+                    return json(res, 200, null);
+                }
+
+                if (fn === 'submit_answer') {
+                    if (!rpcUser) {
+                        return json(res, 400, { code: '28000', message: 'برای پاسخ‌دادن اول وارد حساب خود شو.' });
+                    }
+                    const questionId = String((body && body.p_question) || '');
+                    const chosen = Number(body && body.p_chosen);
+                    const question = state.quiz_questions.find((row) => row.id === questionId && row.status === 'published');
+                    const answer = question ? state.quiz_answers.find((row) => row.question_id === questionId) : null;
+                    if (!question || !answer) return json(res, 400, { code: 'P0002', message: 'سؤال پیدا نشد.' });
+                    const correct = chosen === answer.answer_index;
+                    state.quiz_attempts.push({
+                        id: state.quiz_attempts.length + 1,
+                        user_id: rpcUser.id,
+                        question_id: questionId,
+                        chosen,
+                        is_correct: correct,
+                        created_at: nowIso(),
+                    });
+                    return json(res, 200, {
+                        correct,
+                        answer_index: answer.answer_index,
+                        explanation: answer.explanation || '',
+                    });
+                }
+
+                if (fn === 'study_summary') {
+                    if (!rpcUser) return json(res, 401, { message: 'permission denied' });
+                    const summary = state.content_pages.map((page) => {
+                        const items = state.content_items.filter(
+                            (item) => item.page_slug === page.slug && item.status === 'published'
+                        );
+                        const reads = state.reading_progress.filter(
+                            (row) => row.user_id === rpcUser.id && row.page_slug === page.slug
+                        );
+                        const last = reads.reduce((acc, row) => (!acc || row.read_at > acc ? row.read_at : acc), null);
+                        return {
+                            page_slug: page.slug,
+                            total_items: items.length,
+                            read_items: reads.filter((row) => items.some((item) => item.item_key === row.item_key)).length,
+                            last_read: last,
+                        };
+                    });
+                    return json(res, 200, summary);
+                }
+
+                if (fn === 'admin_quiz_list') {
+                    if (!isAdmin(rpcUser)) return json(res, 200, []);
+                    const page = (body && body.p_page) || null;
+                    const list = state.quiz_questions
+                        .filter((row) => !page || row.page_slug === page)
+                        .map((row) => {
+                            const answer = state.quiz_answers.find((item) => item.question_id === row.id) || {};
+                            return {
+                                ...row,
+                                answer_index: answer.answer_index === undefined ? 0 : answer.answer_index,
+                                explanation: answer.explanation || '',
+                            };
+                        });
+                    return json(res, 200, list);
+                }
+
+                if (fn === 'admin_save_question') {
+                    if (!isAdmin(rpcUser)) {
+                        return json(res, 403, { code: '42501', message: 'فقط مدیر سایت اجازهٔ این کار را دارد.' });
+                    }
+                    const input = (body && body.p_question) || {};
+                    const options = Array.isArray(input.options)
+                        ? input.options.map((option) => String(option || '').trim()).filter(Boolean)
+                        : [];
+                    if (!input.page_slug || !input.question_key) {
+                        return json(res, 400, { code: '22023', message: 'صفحه و کلید سؤال الزامی است.' });
+                    }
+                    if (options.length < 2) {
+                        return json(res, 400, { code: '22023', message: 'سؤال باید حداقل دو گزینه داشته باشد.' });
+                    }
+                    const answerIndex = Number(input.answer_index) || 0;
+                    if (answerIndex < 0 || answerIndex >= options.length) {
+                        return json(res, 400, { code: '22023', message: 'شمارهٔ پاسخ درست خارج از محدودهٔ گزینه‌هاست.' });
+                    }
+                    let row =
+                        state.quiz_questions.find((item) => item.id === input.id) ||
+                        state.quiz_questions.find(
+                            (item) => item.page_slug === input.page_slug && item.question_key === input.question_key
+                        );
+                    if (!row) {
+                        row = { id: uuid(), created_at: nowIso(), origin: 'admin' };
+                        state.quiz_questions.push(row);
+                    }
+                    Object.assign(row, {
+                        page_slug: input.page_slug,
+                        question_key: input.question_key,
+                        stem: input.stem || '',
+                        options,
+                        difficulty: input.difficulty || 'متوسط',
+                        sort_order: Number(input.sort_order) || 0,
+                        status: input.status === 'hidden' ? 'hidden' : 'published',
+                        updated_at: nowIso(),
+                    });
+                    const answerRow = {
+                        question_id: row.id,
+                        answer_index: answerIndex,
+                        explanation: input.explanation || '',
+                    };
+                    const existingAnswer = state.quiz_answers.find((item) => item.question_id === row.id);
+                    if (existingAnswer) Object.assign(existingAnswer, answerRow);
+                    else state.quiz_answers.push(answerRow);
+                    return json(res, 200, { ok: true, id: row.id });
+                }
+
                 return json(res, 404, { message: 'function not found' });
             }
 
@@ -404,7 +597,7 @@ export async function startMockSupabase({ root = process.cwd(), emailConfirm = f
                 if (!rows) return json(res, 404, { message: 'relation not found' });
 
                 if (req.method === 'GET') {
-                    if (!canWrite(table, user, 'select') && !isAdmin(user) && table !== 'site_settings' && !user && table !== 'content_pages' && table !== 'content_items') {
+                    if (!canRead(table, user)) {
                         return json(res, 401, { message: 'permission denied' });
                     }
                     let out = applyFilters(readRows(table, user), params);
@@ -430,6 +623,12 @@ export async function startMockSupabase({ root = process.cwd(), emailConfirm = f
                     const saved = [];
                     for (const row of incoming) {
                         if (row.id === undefined && table === 'content_items') row.id = state.nextItemId++;
+                        if (
+                            (row.id === undefined || row.id === null) &&
+                            ['notes', 'quiz_questions', 'flashcards', 'glossary'].includes(table)
+                        ) {
+                            row.id = uuid();
+                        }
                         if (table === 'profiles') {
                             const usernameTaken = state.profiles.some((p) => p.username === row.username && p.id !== row.id);
                             if (usernameTaken) return uniqueViolation(res, 'profiles_username_key');
@@ -507,6 +706,13 @@ export async function startMockSupabase({ root = process.cwd(), emailConfirm = f
                             for (let i = state.bookmarks.length - 1; i >= 0; i -= 1) {
                                 if (state.bookmarks[i].user_id === row.id) state.bookmarks.splice(i, 1);
                             }
+                        }
+                        if (table === 'quiz_questions') {
+                            state.quiz_answers = state.quiz_answers.filter((item) => item.question_id !== row.id);
+                            state.quiz_attempts = state.quiz_attempts.filter((item) => item.question_id !== row.id);
+                        }
+                        if (table === 'flashcards') {
+                            state.flashcard_reviews = state.flashcard_reviews.filter((item) => item.card_id !== row.id);
                         }
                     }
                     return json(res, 200, wantsRepresentation ? targets : null);

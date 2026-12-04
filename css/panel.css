@@ -1779,3 +1779,22 @@ body.admin-page .dash-shell {
 body.admin-page #adminMain {
     flex: 1 1 auto;
 }
+
+/* ------------------------------------------------------------
+   پیام‌های اطلاع‌رسانی درون پنل (بدون need به کلاس alert)
+   ------------------------------------------------------------ */
+.notice {
+    margin: 0 0 14px;
+    padding: 11px 14px;
+    font-size: 0.9rem;
+    line-height: 1.8;
+    color: var(--text-main);
+    background: var(--inset-bg);
+    border: 1px solid var(--border-color);
+    border-inline-start: 3px solid var(--accent-teal);
+    border-radius: var(--radius-md);
+}
+
+.notice[hidden] {
+    display: none;
+}

@@ -37,6 +37,8 @@ PROBLEMS = []
 NOTES = []
 # صفحه‌های داخلی (داشبورد) که قالب عمومی سایت را ندارند
 INTERNAL = {"admin.html", "panel.html"}
+# صفحهٔ ۴۰۴ قالبی مثل صفحه‌های عمومی دارد ولی عمداً noindex است و JSON-LD ندارد
+NO_JSONLD = {"404.html"}
 all_pages = sorted(p for p in glob.glob("*.html") if not p.startswith("_"))
 pages = [p for p in all_pages if p not in INTERNAL]
 
@@ -100,6 +102,8 @@ KEYS = {"@context", "@type", "name", "headline", "description", "url", "inLangua
         "isPartOf", "publisher", "audience", "image", "about"}
 types = {}
 for f in pages:
+    if f in NO_JSONLD:
+        continue
     m = re.search(r'<script type="application/ld\+json">(.*?)</script>', read(f), re.S)
     if not m:
         PROBLEMS.append("%s: JSON-LD ندارد" % f)

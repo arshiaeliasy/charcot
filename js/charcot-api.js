@@ -42,6 +42,7 @@
                 import: false,
                 export: true,
                 userDelete: true,
+                study: false,
             },
             _setUser: function (user) {
                 shell.user = user || null;
@@ -100,6 +101,7 @@
             import: true,
             export: true,
             userDelete: true,
+            study: true,
         };
 
         /* ---------- خطاهای خوانا ---------- */
@@ -1241,6 +1243,577 @@
             },
         };
 
+        /* ---------- بستهٔ یادگیری: پیشرفت، یادداشت، آزمون، فلش‌کارت، واژه‌نامه ---------- */
+        function requireUser() {
+            var user = api.user;
+            if (!user) throw err('UNAUTHENTICATED', 'برای این کار اول وارد حساب خود شو.', 401);
+            return user;
+        }
+
+        function isoDay(offset) {
+            var d = new Date();
+            d.setHours(12, 0, 0, 0);
+            if (offset) d.setDate(d.getDate() + offset);
+            return d.toISOString().slice(0, 10);
+        }
+
+        function chunkRows(rows, size) {
+            var out = [];
+            for (var i = 0; i < rows.length; i += size) out.push(rows.slice(i, i + size));
+            return out;
+        }
+
+        function parseRpc(res) {
+            var data = res && res.data !== undefined ? res.data : null;
+            if (typeof data === 'string') {
+                try {
+                    data = JSON.parse(data);
+                } catch (e) {
+                    data = null;
+                }
+            }
+            return data;
+        }
+
+        // فاصلهٔ مرور در جعبه‌های لایتنر (روز)
+        var LEITNER_DAYS = [0, 1, 3, 7, 16, 35];
+        var glossaryCache = null;
+
+        api.study = {
+            /* ----- پیشرفت مطالعه ----- */
+            progress: {
+                list: function (pageSlug) {
+                    var user = requireUser();
+                    var q = client
+                        .from('reading_progress')
+                        .select('page_slug,item_key,read_at')
+                        .eq('user_id', user.id);
+                    if (pageSlug) q = q.eq('page_slug', pageSlug);
+                    return guard(q.order('read_at', { ascending: false }).limit(3000)).then(function (res) {
+                        return res.data || [];
+                    });
+                },
+
+                mark: function (pageSlug, itemKey) {
+                    var user = requireUser();
+                    return guard(
+                        client.from('reading_progress').upsert(
+                            {
+                                user_id: user.id,
+                                page_slug: pageSlug,
+                                item_key: itemKey,
+                                read_at: new Date().toISOString(),
+                            },
+                            { onConflict: 'user_id,page_slug,item_key' }
+                        )
+                    ).then(function () {
+                        return { ok: true };
+                    });
+                },
+
+                unmark: function (pageSlug, itemKey) {
+                    var user = requireUser();
+                    return guard(
+                        client
+                            .from('reading_progress')
+                            .delete()
+                            .eq('user_id', user.id)
+                            .eq('page_slug', pageSlug)
+                            .eq('item_key', itemKey)
+                    ).then(function () {
+                        return { ok: true };
+                    });
+                },
+
+                summary: function () {
+                    requireUser();
+                    return guard(client.rpc('study_summary')).then(function (res) {
+                        var rows = parseRpc(res) || [];
+                        if (!Array.isArray(rows)) rows = [];
+                        return rows.map(function (row) {
+                            return {
+                                page_slug: row.page_slug,
+                                total_items: Number(row.total_items) || 0,
+                                read_items: Number(row.read_items) || 0,
+                                last_read: row.last_read || null,
+                            };
+                        });
+                    });
+                },
+            },
+
+            /* ----- یادداشت و هایلایت ----- */
+            notes: {
+                list: function (pageSlug) {
+                    var user = requireUser();
+                    var q = client
+                        .from('notes')
+                        .select('id,page_slug,item_key,quote,body,created_at,updated_at')
+                        .eq('user_id', user.id);
+                    if (pageSlug) q = q.eq('page_slug', pageSlug);
+                    return guard(q.order('created_at', { ascending: false }).limit(500)).then(function (res) {
+                        return res.data || [];
+                    });
+                },
+
+                save: function (note) {
+                    var user = requireUser();
+                    var row = {
+                        page_slug: note.page_slug,
+                        item_key: note.item_key || '',
+                        quote: String(note.quote || '').slice(0, 800),
+                        body: String(note.body || '').slice(0, 5000),
+                    };
+                    if (note.id) {
+                        return guard(
+                            client.from('notes').update(row).eq('id', note.id).eq('user_id', user.id).select()
+                        ).then(function (res) {
+                            return { note: res.data && res.data[0], message: 'یادداشت ذخیره شد.' };
+                        });
+                    }
+                    row.user_id = user.id;
+                    return guard(client.from('notes').insert(row).select()).then(function (res) {
+                        return { note: res.data && res.data[0], message: 'یادداشت ذخیره شد.' };
+                    });
+                },
+
+                remove: function (id) {
+                    var user = requireUser();
+                    return guard(client.from('notes').delete().eq('id', id).eq('user_id', user.id)).then(function () {
+                        return { ok: true, message: 'یادداشت حذف شد.' };
+                    });
+                },
+            },
+
+            /* ----- آزمون چهارگزینه‌ای ----- */
+            quiz: {
+                questions: function (pageSlug) {
+                    var q = client
+                        .from('quiz_questions')
+                        .select('id,page_slug,question_key,stem,options,difficulty,sort_order,status')
+                        .eq('status', 'published');
+                    if (pageSlug) q = q.eq('page_slug', pageSlug);
+                    return guard(q.order('sort_order', { ascending: true }).limit(300)).then(function (res) {
+                        return (res.data || []).map(function (row) {
+                            row.options = Array.isArray(row.options) ? row.options : [];
+                            return row;
+                        });
+                    });
+                },
+
+                counts: function () {
+                    return guard(
+                        client.from('quiz_questions').select('page_slug', { count: 'exact', head: true }).eq('status', 'published')
+                    ).then(function (res) {
+                        return res.count || 0;
+                    });
+                },
+
+                submit: function (questionId, chosen) {
+                    requireUser();
+                    return guard(
+                        client.rpc('submit_answer', { p_question: questionId, p_chosen: Number(chosen) })
+                    ).then(function (res) {
+                        var data = parseRpc(res) || {};
+                        return {
+                            correct: data.correct === true,
+                            answer_index: Number(data.answer_index) || 0,
+                            explanation: data.explanation || '',
+                        };
+                    });
+                },
+
+                history: function (limit) {
+                    var user = requireUser();
+                    return guard(
+                        client
+                            .from('quiz_attempts')
+                            .select('question_id,chosen,is_correct,created_at')
+                            .eq('user_id', user.id)
+                            .order('created_at', { ascending: false })
+                            .limit(Math.min(200, limit || 60))
+                    ).then(function (res) {
+                        return res.data || [];
+                    });
+                },
+
+                stats: function () {
+                    var user = requireUser();
+                    return guard(
+                        client
+                            .from('quiz_attempts')
+                            .select('question_id,is_correct')
+                            .eq('user_id', user.id)
+                            .limit(2000)
+                    ).then(function (res) {
+                        var rows = res.data || [];
+                        var seen = {};
+                        var correct = {};
+                        rows.forEach(function (row) {
+                            seen[row.question_id] = true;
+                            if (row.is_correct) correct[row.question_id] = true;
+                        });
+                        var total = Object.keys(seen).length;
+                        var right = Object.keys(correct).length;
+                        return {
+                            attempted: rows.length,
+                            unique: total,
+                            correct: right,
+                            percent: total ? Math.round((right / total) * 100) : 0,
+                        };
+                    });
+                },
+            },
+
+            /* ----- فلش‌کارت با تکرار فاصله‌دار ----- */
+            cards: {
+                deck: function (pageSlug) {
+                    var user = api.user;
+                    var cardsQuery = client
+                        .from('flashcards')
+                        .select('id,page_slug,card_key,front,back,hint,sort_order,status')
+                        .eq('status', 'published');
+                    if (pageSlug) cardsQuery = cardsQuery.eq('page_slug', pageSlug);
+                    return guard(cardsQuery.order('sort_order', { ascending: true }).limit(600)).then(function (cardsRes) {
+                        var cards = cardsRes.data || [];
+                        var reviewsPromise = user
+                            ? guard(client.from('flashcard_reviews').select('card_id,box,due_on,reviews,lapses').eq('user_id', user.id).limit(1000))
+                            : Promise.resolve({ data: [] });
+                        return reviewsPromise.then(function (revRes) {
+                            var byId = {};
+                            (revRes.data || []).forEach(function (row) {
+                                byId[row.card_id] = row;
+                            });
+                            var today = isoDay(0);
+                            return cards.map(function (card) {
+                                var row = byId[card.id];
+                                return {
+                                    id: card.id,
+                                    page_slug: card.page_slug,
+                                    card_key: card.card_key,
+                                    front: card.front,
+                                    back: card.back,
+                                    hint: card.hint,
+                                    box: row ? Number(row.box) || 1 : 0,
+                                    due: !row || String(row.due_on) <= today,
+                                    due_on: row ? String(row.due_on) : null,
+                                    reviews: row ? Number(row.reviews) || 0 : 0,
+                                    lapses: row ? Number(row.lapses) || 0 : 0,
+                                    seen: !!row,
+                                };
+                            });
+                        });
+                    });
+                },
+
+                review: function (cardId, grade) {
+                    var user = requireUser();
+                    var g = grade === 'again' ? 'again' : grade === 'easy' ? 'easy' : 'good';
+                    return guard(
+                        client
+                            .from('flashcard_reviews')
+                            .select('box,reviews,lapses')
+                            .eq('user_id', user.id)
+                            .eq('card_id', cardId)
+                            .maybeSingle()
+                    ).then(function (res) {
+                        var row = res.data;
+                        var box = row ? Number(row.box) || 1 : 0;
+                        var reviews = row ? Number(row.reviews) || 0 : 0;
+                        var lapses = row ? Number(row.lapses) || 0 : 0;
+                        if (g === 'again') {
+                            box = 1;
+                            lapses += 1;
+                        } else if (g === 'easy') {
+                            box = Math.min(5, Math.max(1, box + 2));
+                        } else {
+                            box = Math.min(5, Math.max(1, box + 1));
+                        }
+                        var due = g === 'again' ? isoDay(0) : isoDay(LEITNER_DAYS[box] || 1);
+                        return guard(
+                            client.from('flashcard_reviews').upsert(
+                                {
+                                    user_id: user.id,
+                                    card_id: cardId,
+                                    box: box,
+                                    due_on: due,
+                                    reviews: reviews + 1,
+                                    lapses: lapses,
+                                    last_reviewed_at: new Date().toISOString(),
+                                },
+                                { onConflict: 'user_id,card_id' }
+                            )
+                        ).then(function () {
+                            return { box: box, due_on: due, ok: true };
+                        });
+                    });
+                },
+            },
+
+            /* ----- واژه‌نامهٔ پزشکی ----- */
+            glossary: {
+                all: function () {
+                    if (glossaryCache) return Promise.resolve(glossaryCache);
+                    return guard(
+                        client
+                            .from('glossary')
+                            .select('id,term_en,term_fa,definition,category')
+                            .eq('status', 'published')
+                            .order('term_en', { ascending: true })
+                            .limit(1000)
+                    ).then(function (res) {
+                        glossaryCache = res.data || [];
+                        return glossaryCache;
+                    });
+                },
+
+                search: function (term) {
+                    var needle = String(term || '').trim().toLowerCase();
+                    return this.all().then(function (rows) {
+                        if (!needle) return rows.slice(0, 80);
+                        return rows
+                            .filter(function (row) {
+                                return (
+                                    String(row.term_en || '').toLowerCase().indexOf(needle) !== -1 ||
+                                    String(row.term_fa || '').toLowerCase().indexOf(needle) !== -1 ||
+                                    String(row.definition || '').toLowerCase().indexOf(needle) !== -1
+                                );
+                            })
+                            .slice(0, 80);
+                    });
+                },
+            },
+
+            /* ----- آمار بازدید ----- */
+            views: {
+                track: function (path) {
+                    try {
+                        return client
+                            .rpc('track_view', { p_path: String(path || '') })
+                            .then(function () {
+                                return { ok: true };
+                            })
+                            .catch(function () {
+                                return { ok: false };
+                            });
+                    } catch (e) {
+                        return Promise.resolve({ ok: false });
+                    }
+                },
+
+                stats: function (days) {
+                    var span = Math.max(1, Math.min(180, Number(days) || 30));
+                    return guard(
+                        client
+                            .from('page_views')
+                            .select('day,path,hits')
+                            .gte('day', isoDay(-span))
+                            .order('day', { ascending: false })
+                            .limit(3000)
+                    ).then(function (res) {
+                        var rows = res.data || [];
+                        var total = 0;
+                        var byPath = {};
+                        var byDay = {};
+                        rows.forEach(function (row) {
+                            var hits = Number(row.hits) || 0;
+                            total += hits;
+                            byPath[row.path] = (byPath[row.path] || 0) + hits;
+                            byDay[row.day] = (byDay[row.day] || 0) + hits;
+                        });
+                        return {
+                            total: total,
+                            pages: Object.keys(byPath)
+                                .map(function (path) {
+                                    return { path: path, hits: byPath[path] };
+                                })
+                                .sort(function (a, b) {
+                                    return b.hits - a.hits;
+                                }),
+                            series: Object.keys(byDay)
+                                .sort()
+                                .map(function (day) {
+                                    return { day: day, hits: byDay[day] };
+                                }),
+                        };
+                    });
+                },
+            },
+
+            /* ----- مدیریت (فقط ادمین) ----- */
+            adminApi: {
+                quizList: function (pageSlug) {
+                    return guard(
+                        client.rpc('admin_quiz_list', { p_page: pageSlug || null })
+                    ).then(function (res) {
+                        var rows = parseRpc(res);
+                        return Array.isArray(rows) ? rows : [];
+                    });
+                },
+
+                saveQuestion: function (question) {
+                    return guard(
+                        client.rpc('admin_save_question', { p_question: question })
+                    ).then(function (res) {
+                        return parseRpc(res) || { ok: true };
+                    });
+                },
+
+                deleteQuestion: function (id) {
+                    return guard(client.from('quiz_questions').delete().eq('id', id)).then(function () {
+                        return { ok: true, message: 'سؤال حذف شد.' };
+                    });
+                },
+
+                cardsList: function () {
+                    return guard(
+                        client
+                            .from('flashcards')
+                            .select('id,page_slug,card_key,front,back,hint,sort_order,status')
+                            .order('page_slug', { ascending: true })
+                            .order('sort_order', { ascending: true })
+                            .limit(1000)
+                    ).then(function (res) {
+                        return res.data || [];
+                    });
+                },
+
+                termsList: function () {
+                    return guard(
+                        client
+                            .from('glossary')
+                            .select('id,term_en,term_fa,definition,category,status')
+                            .order('term_en', { ascending: true })
+                            .limit(2000)
+                    ).then(function (res) {
+                        return res.data || [];
+                    });
+                },
+
+                saveCard: function (card) {
+                    var row = {
+                        page_slug: card.page_slug || '',
+                        card_key: card.card_key,
+                        front: card.front || '',
+                        back: card.back || '',
+                        hint: card.hint || '',
+                        sort_order: Number(card.sort_order) || 0,
+                        status: card.status === 'hidden' ? 'hidden' : 'published',
+                        origin: 'admin',
+                    };
+                    return guard(
+                        client.from('flashcards').upsert(row, { onConflict: 'page_slug,card_key' }).select()
+                    ).then(function (res) {
+                        return { card: res.data && res.data[0], message: 'فلش‌کارت ذخیره شد.' };
+                    });
+                },
+
+                deleteCard: function (id) {
+                    return guard(client.from('flashcards').delete().eq('id', id)).then(function () {
+                        return { ok: true, message: 'فلش‌کارت حذف شد.' };
+                    });
+                },
+
+                saveTerm: function (term) {
+                    var row = {
+                        term_en: String(term.term_en || '').trim(),
+                        term_fa: term.term_fa || '',
+                        definition: term.definition || '',
+                        category: term.category || '',
+                        status: term.status === 'hidden' ? 'hidden' : 'published',
+                        origin: 'admin',
+                    };
+                    return guard(
+                        client.from('glossary').upsert(row, { onConflict: 'term_en' }).select()
+                    ).then(function (res) {
+                        glossaryCache = null;
+                        return { term: res.data && res.data[0], message: 'واژه ذخیره شد.' };
+                    });
+                },
+
+                deleteTerm: function (id) {
+                    return guard(client.from('glossary').delete().eq('id', id)).then(function () {
+                        glossaryCache = null;
+                        return { ok: true, message: 'واژه حذف شد.' };
+                    });
+                },
+
+                /** وارد کردن آزمون/فلش‌کارت/واژه‌نامه از فایل supabase/seed-study.json */
+                importStudy: function (onProgress) {
+                    var report = typeof onProgress === 'function' ? onProgress : function () {};
+                    return fetch('supabase/seed-study.json', { cache: 'no-store' })
+                        .then(function (res) {
+                            if (!res.ok) throw err('NOT_FOUND', 'فایل supabase/seed-study.json پیدا نشد.', 404);
+                            return res.json();
+                        })
+                        .then(function (data) {
+                            var questions = data.questions || [];
+                            var cards = data.flashcards || [];
+                            var terms = data.glossary || [];
+                            var total = questions.length + cards.length + terms.length;
+                            var done = 0;
+                            var chain = Promise.resolve();
+
+                            questions.forEach(function (question) {
+                                chain = chain.then(function () {
+                                    return guard(
+                                        client.rpc('admin_save_question', { p_question: question })
+                                    ).then(function () {
+                                        done += 1;
+                                        report({ done: done, total: total });
+                                    });
+                                });
+                            });
+
+                            chunkRows(cards, 40).forEach(function (rows) {
+                                chain = chain.then(function () {
+                                    return guard(
+                                        client.from('flashcards').upsert(rows, { onConflict: 'page_slug,card_key' })
+                                    ).then(function () {
+                                        done += rows.length;
+                                        report({ done: done, total: total });
+                                    });
+                                });
+                            });
+
+                            chunkRows(terms, 40).forEach(function (rows) {
+                                chain = chain.then(function () {
+                                    return guard(
+                                        client.from('glossary').upsert(rows, { onConflict: 'term_en' })
+                                    ).then(function () {
+                                        done += rows.length;
+                                        report({ done: done, total: total });
+                                    });
+                                });
+                            });
+
+                            return chain.then(function () {
+                                glossaryCache = null;
+                                audit(
+                                    'study.imported',
+                                    'supabase',
+                                    `وارد کردن ${questions.length} سؤال، ${cards.length} فلش‌کارت، ${terms.length} واژه`
+                                );
+                                return {
+                                    ok: true,
+                                    questions: questions.length,
+                                    flashcards: cards.length,
+                                    glossary: terms.length,
+                                    message:
+                                        'بستهٔ یادگیری وارد شد: ' +
+                                        questions.length +
+                                        ' سؤال، ' +
+                                        cards.length +
+                                        ' فلش‌کارت، ' +
+                                        terms.length +
+                                        ' واژه.',
+                                };
+                            });
+                        });
+                },
+            },
+        };
+
         /* ---------- سازگاری با فراخوانی‌های قدیمی ---------- */
         api.request = function () {
             return Promise.reject(
@@ -1292,6 +1865,7 @@
             import: false,
             export: true,
             userDelete: true,
+            study: false,
         };
 
         var API_BASE = String(window.CHARCOT_API_BASE || '').replace(/\/+$/, '');

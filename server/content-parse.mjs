@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /** صفحه‌هایی که «محتوای آموزشی» ندارند و در دیتابیس بذر نمی‌خورند */
-export const NON_CONTENT_PAGES = new Set(['index.html', 'admin.html', 'panel.html']);
+export const NON_CONTENT_PAGES = new Set(['index.html', 'admin.html', 'panel.html', '404.html']);
 
 export function listSitePages(root) {
     return fs

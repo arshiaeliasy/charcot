@@ -119,7 +119,10 @@ drop policy if exists profiles_admin_all on public.profiles;
 create policy profiles_admin_all on public.profiles
     for all using (public.is_admin()) with check (public.is_admin());
 
--- محافظ: کاربر عادی نمی‌تواند نقش/وضعیت/شناسهٔ خودش را عوض کند
+-- محافظ: کاربر عادی نمی‌تواند نقش/وضعیت/شناسهٔ خودش را عوض کند.
+-- نکتهٔ مهم: وقتی دستور از SQL Editor یا با کلید service_role اجرا می‌شود،
+-- auth.uid() خالی (NULL) است؛ آن مسیر «مدیر سرور» است و اجازهٔ تغییر نقش دارد.
+-- اما کاربر وارد‌شدهٔ عادی (auth.uid پر، ولی ادمین نیست) نمی‌تواند نقشش را عوض کند.
 create or replace function public.guard_profile_update()
 returns trigger
 language plpgsql
@@ -127,7 +130,7 @@ security definer
 set search_path = public
 as $$
 begin
-    if not public.is_admin() then
+    if auth.uid() is not null and not public.is_admin() then
         new.id := old.id;
         new.role := old.role;
         new.status := old.status;

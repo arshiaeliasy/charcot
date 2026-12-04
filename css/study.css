@@ -1,0 +1,876 @@
+/* ============================================================
+   شارکوت | Charcot — استایل «بستهٔ یادگیری»
+   css/study.css
+   ------------------------------------------------------------
+   شاملِ:
+     • نوار ابزار هر صفحه (پیشرفت، آزمون، فلش‌کارت، واژه‌نامه، چاپ)
+     • دکمه‌های هر مطلب (خواندم / یادداشت / لینک)
+     • مودال‌ها (آزمون، فلش‌کارت، یادداشت، واژه‌نامه)
+     • «قدم بعدی» و «مطالب مرتبط»
+     • استایل چاپ (خروجی PDF تمیز)
+   همهٔ رنگ‌ها از متغیرهای css/style.css می‌آیند تا در تم روز و شب
+   خودکار هم‌خوان بمانند.
+   ============================================================ */
+
+/* ------------------------------------------------------------
+   ۱) نوار ابزار صفحه
+   ------------------------------------------------------------ */
+.st-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 16px;
+    margin: 18px 0 6px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 8px 22px -18px var(--shadow-color);
+}
+
+.st-toolbar-progress {
+    flex: 1 1 230px;
+    min-width: 190px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.st-toolbar-progress .st-progress-label {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 0.86rem;
+    color: var(--text-muted);
+}
+
+.st-toolbar-progress .st-progress-label strong {
+    color: var(--text-main);
+    font-size: 0.95rem;
+}
+
+.st-bar {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--inset-bg);
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--border-color) 70%, transparent);
+}
+
+.st-bar > span {
+    display: block;
+    height: 100%;
+    width: 0;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--accent-teal), var(--accent-primary));
+    transition: width 0.45s ease;
+}
+
+.st-toolbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+/* دکمهٔ چیپی عمومی */
+.st-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 13px;
+    font-family: inherit;
+    font-size: 0.86rem;
+    line-height: 1.2;
+    color: var(--text-main);
+    background: var(--inset-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    cursor: pointer;
+    transition: var(--transition);
+    -webkit-tap-highlight-color: transparent;
+}
+
+.st-chip:hover:not(:disabled),
+.st-chip:focus-visible {
+    background: var(--bg-card-hover);
+    border-color: var(--accent-teal);
+    transform: translateY(-1px);
+}
+
+.st-chip:focus-visible {
+    outline: 2px solid var(--accent-teal);
+    outline-offset: 2px;
+}
+
+.st-chip:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.st-chip.is-on {
+    background: var(--hover-teal-bg);
+    border-color: var(--accent-teal);
+    color: var(--accent-ink);
+}
+
+.st-chip .st-count {
+    font-size: 0.76rem;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--accent-primary) 22%, transparent);
+    color: var(--accent-ink-blue);
+}
+
+/* ------------------------------------------------------------
+   ۲) دکمه‌های هر مطلب
+   ------------------------------------------------------------ */
+.accordion-header .st-read-dot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    margin-inline-start: auto;
+    border-radius: 50%;
+    border: 1.5px solid color-mix(in srgb, var(--border-color) 90%, var(--text-muted));
+    color: var(--accent-teal);
+    font-size: 0.72rem;
+    line-height: 1;
+    opacity: 0.65;
+    flex: 0 0 auto;
+}
+
+.accordion-header .st-read-dot.is-read {
+    background: var(--hover-teal-bg);
+    border-color: var(--accent-teal);
+    opacity: 1;
+}
+
+.st-item-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 14px;
+    padding-bottom: 12px;
+    border-bottom: 1px dashed color-mix(in srgb, var(--border-color) 80%, transparent);
+}
+
+.st-item-actions .st-chip {
+    padding: 6px 11px;
+    font-size: 0.8rem;
+}
+
+/* ------------------------------------------------------------
+   ۳) مودال
+   ------------------------------------------------------------ */
+.st-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: var(--overlay-bg);
+    -webkit-backdrop-filter: blur(3px);
+    backdrop-filter: blur(3px);
+}
+
+.st-modal.is-open {
+    display: flex;
+}
+
+body.st-modal-open {
+    overflow: hidden;
+}
+
+.st-modal-card {
+    width: min(680px, 100%);
+    max-height: min(86vh, 760px);
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 30px 70px -30px var(--shadow-color);
+    overflow: hidden;
+    animation: st-pop 0.18s ease-out;
+}
+
+@keyframes st-pop {
+    from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+.st-modal-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border-color);
+    background: color-mix(in srgb, var(--bg-main) 55%, transparent);
+}
+
+.st-modal-head h3 {
+    flex: 1;
+    margin: 0;
+    font-size: 1rem;
+    color: var(--text-main);
+}
+
+.st-modal-close {
+    width: 34px;
+    height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--inset-bg);
+    color: var(--text-main);
+    border: 1px solid var(--border-color);
+    border-radius: 50%;
+    font-size: 1rem;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.st-modal-close:hover {
+    background: var(--bg-card-hover);
+    border-color: var(--danger);
+    color: var(--danger-ink);
+}
+
+.st-modal-body {
+    padding: 16px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.st-modal-foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: flex-end;
+    padding: 12px 16px;
+    border-top: 1px solid var(--border-color);
+    background: color-mix(in srgb, var(--bg-main) 55%, transparent);
+}
+
+.st-modal-foot:empty {
+    display: none;
+}
+
+/* ------------------------------------------------------------
+   ۴) آزمون
+   ------------------------------------------------------------ */
+.st-quiz-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+}
+
+.st-quiz-stem {
+    font-size: 1.02rem;
+    line-height: 1.85;
+    color: var(--text-main);
+    margin: 0;
+}
+
+.st-options {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.st-option {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    width: 100%;
+    padding: 11px 13px;
+    text-align: start;
+    font-family: inherit;
+    font-size: 0.94rem;
+    line-height: 1.7;
+    color: var(--text-main);
+    background: var(--inset-bg);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.st-option:hover:not(:disabled) {
+    background: var(--bg-card-hover);
+    border-color: var(--accent-primary);
+}
+
+.st-option:focus-visible {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: 2px;
+}
+
+.st-option .st-option-num {
+    flex: 0 0 auto;
+    width: 24px;
+    height: 24px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    font-size: 0.78rem;
+    background: color-mix(in srgb, var(--accent-primary) 18%, transparent);
+    color: var(--accent-ink-blue);
+}
+
+.st-option.is-selected {
+    border-color: var(--accent-primary);
+    background: color-mix(in srgb, var(--accent-primary) 14%, transparent);
+}
+
+.st-option.is-correct {
+    border-color: var(--accent-teal);
+    background: color-mix(in srgb, var(--accent-teal) 16%, transparent);
+}
+
+.st-option.is-wrong {
+    border-color: var(--danger);
+    background: color-mix(in srgb, var(--danger) 14%, transparent);
+}
+
+.st-option:disabled {
+    cursor: default;
+}
+
+.st-feedback {
+    padding: 12px 14px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-color);
+    background: var(--inset-bg);
+    font-size: 0.92rem;
+    line-height: 1.8;
+}
+
+.st-feedback.is-ok {
+    border-color: var(--accent-teal);
+    background: var(--hover-teal-bg);
+}
+
+.st-feedback.is-bad {
+    border-color: var(--danger);
+    background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+
+.st-feedback strong {
+    display: block;
+    margin-bottom: 6px;
+}
+
+/* ------------------------------------------------------------
+   ۵) فلش‌کارت
+   ------------------------------------------------------------ */
+.st-flash {
+    min-height: 190px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 24px 18px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    background: linear-gradient(160deg, var(--bg-card-hover), var(--bg-card));
+    font-size: 1.05rem;
+    line-height: 1.9;
+    color: var(--text-main);
+    cursor: pointer;
+    transition: var(--transition);
+    white-space: pre-wrap;
+}
+
+.st-flash:hover {
+    border-color: var(--accent-teal);
+}
+
+.st-flash.is-back {
+    background: linear-gradient(160deg, color-mix(in srgb, var(--accent-teal) 14%, var(--bg-card)), var(--bg-card));
+    border-color: var(--accent-teal);
+}
+
+.st-flash-hint {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    text-align: center;
+}
+
+.st-grades {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.st-grades .st-chip {
+    justify-content: center;
+    border-radius: var(--radius-md);
+}
+
+.st-grades .st-chip[data-grade='again'] {
+    border-color: color-mix(in srgb, var(--danger) 55%, var(--border-color));
+}
+
+.st-grades .st-chip[data-grade='easy'] {
+    border-color: color-mix(in srgb, var(--accent-teal) 55%, var(--border-color));
+}
+
+/* ------------------------------------------------------------
+   ۶) یادداشت و هایلایت
+   ------------------------------------------------------------ */
+.st-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 0.86rem;
+    color: var(--text-muted);
+}
+
+.st-field textarea,
+.st-field input {
+    width: 100%;
+    padding: 10px 12px;
+    font-family: inherit;
+    font-size: 0.94rem;
+    line-height: 1.8;
+    color: var(--text-main);
+    background: var(--inset-bg);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    resize: vertical;
+}
+
+.st-field textarea:focus,
+.st-field input:focus {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: 1px;
+    border-color: var(--accent-primary);
+}
+
+.st-note-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.st-note-item {
+    padding: 11px 13px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    background: var(--inset-bg);
+}
+
+.st-note-item blockquote {
+    margin: 0 0 8px;
+    padding-inline-start: 10px;
+    border-inline-start: 3px solid var(--accent-teal);
+    font-size: 0.86rem;
+    color: var(--text-muted);
+}
+
+.st-note-item p {
+    margin: 0;
+    font-size: 0.92rem;
+    line-height: 1.85;
+    white-space: pre-wrap;
+}
+
+.st-note-item footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-top: 8px;
+    font-size: 0.76rem;
+    color: var(--text-muted);
+}
+
+.st-note-item footer .st-chip {
+    padding: 4px 9px;
+    font-size: 0.76rem;
+}
+
+.st-empty {
+    padding: 18px;
+    text-align: center;
+    font-size: 0.9rem;
+    color: var(--text-muted);
+    border: 1px dashed var(--border-color);
+    border-radius: var(--radius-md);
+}
+
+/* دکمهٔ شناور انتخاب متن */
+.st-select-btn {
+    position: absolute;
+    z-index: 1100;
+    display: none;
+    padding: 7px 12px;
+    font-family: inherit;
+    font-size: 0.82rem;
+    color: var(--on-accent);
+    background: var(--accent-teal);
+    border: none;
+    border-radius: 999px;
+    box-shadow: 0 12px 26px -14px var(--shadow-color);
+    cursor: pointer;
+}
+
+.st-select-btn.is-open {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* ------------------------------------------------------------
+   ۷) واژه‌نامه
+   ------------------------------------------------------------ */
+.st-glossary-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.st-glossary-item {
+    padding: 10px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    background: var(--inset-bg);
+}
+
+.st-glossary-item b {
+    color: var(--accent-ink);
+    font-size: 0.94rem;
+}
+
+.st-glossary-item .st-term-fa {
+    color: var(--text-muted);
+    font-size: 0.84rem;
+    margin-inline-start: 6px;
+}
+
+.st-glossary-item p {
+    margin: 5px 0 0;
+    font-size: 0.86rem;
+    line-height: 1.75;
+    color: var(--text-muted);
+}
+
+/* ------------------------------------------------------------
+   ۸) قدم بعدی و مطالب مرتبط
+   ------------------------------------------------------------ */
+.st-next {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    margin: 26px 0 8px;
+    padding: 16px 18px;
+    border: 1px solid color-mix(in srgb, var(--accent-teal) 45%, var(--border-color));
+    border-radius: var(--radius-lg);
+    background: linear-gradient(135deg, var(--hover-teal-bg), transparent 65%);
+}
+
+.st-next-text {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 0.84rem;
+    color: var(--text-muted);
+}
+
+.st-next-text strong {
+    font-size: 1rem;
+    color: var(--text-main);
+}
+
+.st-related {
+    margin: 22px 0 6px;
+}
+
+.st-related h2 {
+    font-size: 1rem;
+    margin: 0 0 10px;
+    color: var(--text-main);
+}
+
+.st-related-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.st-related-list a {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 12px 14px;
+    font-size: 0.9rem;
+    color: var(--text-main);
+    text-decoration: none;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    transition: var(--transition);
+}
+
+.st-related-list a:hover,
+.st-related-list a:focus-visible {
+    border-color: var(--accent-teal);
+    background: var(--bg-card-hover);
+    transform: translateY(-1px);
+}
+
+.st-related-list a span {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+}
+
+/* ------------------------------------------------------------
+   ۹) دکمه‌های کمکی مشترک
+   ------------------------------------------------------------ */
+a.st-btn-solid {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    text-decoration: none;
+}
+
+.st-page-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 14px;
+}
+
+.st-page-row a {
+    color: var(--text-main);
+    text-decoration: none;
+    font-size: 0.92rem;
+}
+
+.st-page-row a:hover,
+.st-page-row a:focus-visible {
+    color: var(--accent-ink);
+    text-decoration: underline;
+}
+
+.st-note-edit {
+    width: 100%;
+    padding: 9px 11px;
+    font-family: inherit;
+    font-size: 0.92rem;
+    line-height: 1.8;
+    color: var(--text-main);
+    background: var(--inset-bg);
+    border: 1px solid var(--accent-primary);
+    border-radius: var(--radius-md);
+    resize: vertical;
+}
+
+.data-table td.is-ok-cell {
+    color: var(--accent-ink);
+    font-weight: 600;
+}
+
+.data-table td.is-bad-cell {
+    color: var(--danger-ink);
+    font-weight: 600;
+}
+
+.btn-xs {
+    padding: 4px 9px;
+    font-size: 0.78rem;
+    line-height: 1.4;
+}
+.st-btn-solid {
+    padding: 9px 16px;
+    font-family: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--on-accent);
+    background: var(--accent-teal);
+    border: none;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.st-btn-solid:hover:not(:disabled) {
+    filter: brightness(1.08);
+    transform: translateY(-1px);
+}
+
+.st-btn-solid:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.st-btn-ghost {
+    padding: 9px 16px;
+    font-family: inherit;
+    font-size: 0.9rem;
+    color: var(--text-main);
+    background: transparent;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.st-btn-ghost:hover {
+    border-color: var(--accent-primary);
+    background: var(--inset-bg);
+}
+
+.st-hint {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    line-height: 1.7;
+}
+
+/* ------------------------------------------------------------
+   ۱۰) ریسپانسیو و دسترس‌پذیری
+   ------------------------------------------------------------ */
+@media (max-width: 640px) {
+    .st-toolbar {
+        padding: 12px;
+        gap: 9px;
+    }
+
+    .st-toolbar-actions {
+        width: 100%;
+    }
+
+    .st-toolbar-actions .st-chip {
+        flex: 1 1 calc(50% - 8px);
+        justify-content: center;
+    }
+
+    .st-grades {
+        grid-template-columns: 1fr;
+    }
+
+    .st-modal {
+        padding: 0;
+        align-items: flex-end;
+    }
+
+    .st-modal-card {
+        width: 100%;
+        max-height: 92vh;
+        border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    }
+
+    .st-flash {
+        min-height: 150px;
+        font-size: 1rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .st-bar > span,
+    .st-chip,
+    .st-option,
+    .st-flash,
+    .st-modal-card {
+        transition: none !important;
+        animation: none !important;
+    }
+
+    .st-chip:hover,
+    .st-related-list a:hover {
+        transform: none;
+    }
+}
+
+/* ------------------------------------------------------------
+   ۱۱) استایل چاپ (چاپ / ذخیره به PDF)
+   ------------------------------------------------------------ */
+@media print {
+    .st-toolbar,
+    .st-item-actions,
+    .st-modal,
+    .st-select-btn,
+    .st-next,
+    .st-related,
+    .st-read-dot,
+    .bm-btn,
+    .site-header,
+    .site-footer,
+    .site-announce,
+    .scroll-progress,
+    .back-to-top,
+    .toc,
+    #searchModal,
+    #searchBtn,
+    #themeToggle {
+        display: none !important;
+    }
+
+    body {
+        background: #FFFFFF !important;
+        color: #111827 !important;
+    }
+
+    .accordion-item,
+    .tip-box,
+    .info-box,
+    .accordion-content {
+        border-color: #D1D5DB !important;
+        background: #FFFFFF !important;
+        color: #111827 !important;
+    }
+
+    .accordion-content {
+        display: block !important;
+        max-height: none !important;
+        overflow: visible !important;
+        padding: 0 !important;
+    }
+
+    .accordion-header {
+        background: #F3F4F6 !important;
+        color: #111827 !important;
+        border-color: #D1D5DB !important;
+    }
+
+    .accordion-icon {
+        display: none !important;
+    }
+
+    main {
+        width: 100% !important;
+        max-width: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    a[href]::after {
+        content: '';
+    }
+}

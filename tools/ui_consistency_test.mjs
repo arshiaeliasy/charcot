@@ -18,12 +18,17 @@ function idsInJs(file) {
 
 /* شناسه‌هایی که در جاوااسکریپت به‌صورت پویا ساخته می‌شوند (مثل 'view' + Name) */
 const DYNAMIC_PREFIXES = ['view', 'tab'];
+/* فیلدهای فرم مودال‌های ویرایشگر که در زمان اجرا ساخته می‌شوند
+   (مثل eqOpt0، ecFront، etEn) */
+const DYNAMIC_ID_RE = /^(eq|ec|et)([A-Z0-9]|$)/;
 
 let problems = 0;
 for (const [html, js] of [['panel.html', 'js/panel.js'], ['admin.html', 'js/admin.js']]) {
     const have = idsInHtml(html);
     const want = idsInJs(js);
-    const missing = [...want].filter((id) => !have.has(id) && !DYNAMIC_PREFIXES.includes(id));
+    const missing = [...want].filter(
+        (id) => !have.has(id) && !DYNAMIC_PREFIXES.includes(id) && !DYNAMIC_ID_RE.test(id)
+    );
     console.log(`${js} → ${html}: شناسه‌های ارجاع‌شده=${want.size} موجود=${have.size} گم‌شده=${missing.length}`);
     if (missing.length) {
         problems += missing.length;

@@ -234,6 +234,8 @@
         if (window.history && window.history.replaceState) {
             window.history.replaceState(null, '', '#' + name);
         }
+        if (name === 'study') loadStudy();
+        if (name === 'views') loadViews();
     }
 
     /* ---------- نمای کلی ---------- */
@@ -1235,6 +1237,637 @@
     }
 
     /* ---------- راه‌اندازی ---------- */
+    /* ----------------------------------------------------------
+       ۱۵) بستهٔ یادگیری: سؤال، فلش‌کارت، واژه‌نامه، آمار بازدید
+       ---------------------------------------------------------- */
+    var STUDY_PAGES = [
+        ['pathophysiology.html', 'فیزیوپاتولوژی'],
+        ['basic-sciences.html', 'علوم پایه'],
+        ['pre-internship.html', 'پره‌انترنی'],
+        ['externship.html', 'استاجری'],
+        ['internship.html', 'اینترنی'],
+        ['clinical-cases.html', 'کیس‌های بالینی'],
+        ['clinical-notes.html', 'یادداشت‌های بالینی'],
+        ['case-stroke.html', 'کیس سکتهٔ مغزی'],
+        ['case-acs.html', 'کیس سندرم کرونری'],
+        ['case-sepsis.html', 'کیس سپسیس']
+    ];
+
+    var studyState = { questions: [], cards: [], terms: [], filter: '' };
+
+    function studyApi() {
+        return api && api.study ? api.study : null;
+    }
+
+    function faNum(value) {
+        var n = Number(value);
+        if (isNaN(n)) return '۰';
+        try {
+            return n.toLocaleString('fa-IR');
+        } catch (e) {
+            return String(n);
+        }
+    }
+
+    function pageLabel(slug) {
+        for (var i = 0; i < STUDY_PAGES.length; i++) {
+            if (STUDY_PAGES[i][0] === slug) return STUDY_PAGES[i][1];
+        }
+        return slug || '—';
+    }
+
+    function pageOptions(selected) {
+        return STUDY_PAGES.map(function (pair) {
+            return (
+                '<option value="' +
+                esc(pair[0]) +
+                '"' +
+                (pair[0] === selected ? ' selected' : '') +
+                '>' +
+                esc(pair[1]) +
+                '</option>'
+            );
+        }).join('');
+    }
+
+    function statusBadge(status) {
+        return status === 'hidden'
+            ? '<span class="badge badge-disabled">پنهان</span>'
+            : '<span class="badge badge-active">منتشرشده</span>';
+    }
+
+    function showEl(el, visible) {
+        if (el) el.hidden = !visible;
+    }
+
+    function short(value, max) {
+        var text = String(value || '').replace(/\s+/g, ' ').trim();
+        return text.length > max ? text.slice(0, max - 1) + '…' : text;
+    }
+
+    function actionBtn(label, handler) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-ghost btn-xs';
+        btn.textContent = label;
+        btn.addEventListener('click', handler);
+        return btn;
+    }
+
+    function loadStudy() {
+        var s = studyApi();
+        if (!s) {
+            notify('studyNotice', 'بستهٔ یادگیری در این نسخهٔ سایت فعال نیست. ابتدا supabase/schema-study.sql را اجرا کن.', 'error');
+            return;
+        }
+        notify('studyNotice', '');
+        fillQuizPageFilter();
+        Promise.all([
+            s.adminApi.quizList(studyState.filter || null),
+            s.adminApi.cardsList(),
+            s.adminApi.termsList(),
+            s.views.stats(30)
+        ])
+            .then(function (results) {
+                studyState.questions = results[0] || [];
+                studyState.cards = results[1] || [];
+                studyState.terms = results[2] || [];
+                var stats = results[3] || { total: 0, pages: [] };
+                var counts = $('studyCounts');
+                if (counts) {
+                    counts.innerHTML = [
+                        statBox(studyState.questions.length, 'سؤال آزمون'),
+                        statBox(studyState.cards.length, 'فلش‌کارت'),
+                        statBox(studyState.terms.length, 'واژهٔ واژه‌نامه'),
+                        statBox(stats.total, 'بازدید ۳۰ روز')
+                    ].join('');
+                }
+                renderQuizTable();
+                renderCardTable();
+                renderTermTable();
+            })
+            .catch(function (error) {
+                fail(error, 'studyNotice');
+            });
+    }
+
+    function fillQuizPageFilter() {
+        var select = $('quizPageFilter');
+        if (!select || select.dataset.ready) return;
+        select.innerHTML = '<option value="">همهٔ صفحه‌ها</option>' + pageOptions('');
+        select.dataset.ready = '1';
+        select.addEventListener('change', function () {
+            studyState.filter = select.value;
+            loadStudy();
+        });
+    }
+
+    function renderQuizTable() {
+        var body = $('quizTableBody');
+        var wrap = $('quizTableWrap');
+        var empty = $('quizEmpty');
+        if (!body) return;
+        body.innerHTML = '';
+        if (!studyState.questions.length) {
+            showEl(wrap, false);
+            showEl(empty, true);
+            return;
+        }
+        showEl(empty, false);
+        showEl(wrap, true);
+        studyState.questions.forEach(function (question) {
+            var tr = document.createElement('tr');
+            tr.innerHTML =
+                '<td>' +
+                esc(pageLabel(question.page_slug)) +
+                '</td><td>' +
+                esc(short(question.stem, 90)) +
+                '</td><td>' +
+                faNum((Number(question.answer_index) || 0) + 1) +
+                '</td><td>' +
+                esc(question.difficulty || '—') +
+                '</td><td>' +
+                statusBadge(question.status) +
+                '</td>';
+            var actions = document.createElement('td');
+            actions.appendChild(
+                actionBtn('✏️ ویرایش', function () {
+                    openQuizEditor(question);
+                })
+            );
+            actions.appendChild(
+                actionBtn('🗑 حذف', function () {
+                    removeQuestion(question);
+                })
+            );
+            tr.appendChild(actions);
+            body.appendChild(tr);
+        });
+    }
+
+    function renderCardTable() {
+        var body = $('cardTableBody');
+        var wrap = $('cardTableWrap');
+        var empty = $('cardEmpty');
+        if (!body) return;
+        body.innerHTML = '';
+        if (!studyState.cards.length) {
+            showEl(wrap, false);
+            showEl(empty, true);
+            return;
+        }
+        showEl(empty, false);
+        showEl(wrap, true);
+        studyState.cards.forEach(function (card) {
+            var tr = document.createElement('tr');
+            tr.innerHTML =
+                '<td>' +
+                esc(pageLabel(card.page_slug)) +
+                '</td><td>' +
+                esc(short(card.front, 70)) +
+                '</td><td>' +
+                esc(short(card.back, 70)) +
+                '</td><td>' +
+                statusBadge(card.status) +
+                '</td>';
+            var actions = document.createElement('td');
+            actions.appendChild(
+                actionBtn('✏️ ویرایش', function () {
+                    openCardEditor(card);
+                })
+            );
+            actions.appendChild(
+                actionBtn('🗑 حذف', function () {
+                    removeCard(card);
+                })
+            );
+            tr.appendChild(actions);
+            body.appendChild(tr);
+        });
+    }
+
+    function renderTermTable() {
+        var body = $('termTableBody');
+        var wrap = $('termTableWrap');
+        var empty = $('termEmpty');
+        if (!body) return;
+        body.innerHTML = '';
+        if (!studyState.terms.length) {
+            showEl(wrap, false);
+            showEl(empty, true);
+            return;
+        }
+        showEl(empty, false);
+        showEl(wrap, true);
+        studyState.terms.forEach(function (term) {
+            var tr = document.createElement('tr');
+            tr.innerHTML =
+                '<td><b>' +
+                esc(term.term_en) +
+                '</b></td><td>' +
+                esc(term.term_fa || '—') +
+                '</td><td>' +
+                esc(short(term.definition, 80)) +
+                '</td><td>' +
+                esc(term.category || '—') +
+                '</td>';
+            var actions = document.createElement('td');
+            actions.appendChild(
+                actionBtn('✏️ ویرایش', function () {
+                    openTermEditor(term);
+                })
+            );
+            actions.appendChild(
+                actionBtn('🗑 حذف', function () {
+                    removeTerm(term);
+                })
+            );
+            tr.appendChild(actions);
+            body.appendChild(tr);
+        });
+    }
+
+    function openEditor(title, bodyHtml, onSave) {
+        var modal = $('studyModal');
+        if (!modal) return;
+        $('studyModalTitle').textContent = title;
+        $('studyModalBody').innerHTML = bodyHtml;
+        modal.hidden = false;
+        var save = $('studyModalSave');
+        save.onclick = function () {
+            busy(save, true, 'در حال ذخیره...');
+            Promise.resolve()
+                .then(onSave)
+                .then(function (message) {
+                    modal.hidden = true;
+                    if (message) toast(message, 'success');
+                    loadStudy();
+                })
+                .catch(function (error) {
+                    var text = (error && error.message) || (api ? api.errorMessage(error) : 'ذخیره نشد.');
+                    toast(text, 'error');
+                })
+                .then(function () {
+                    busy(save, false);
+                });
+        };
+    }
+
+    function closeEditor() {
+        var modal = $('studyModal');
+        if (modal) modal.hidden = true;
+    }
+
+    function openQuizEditor(question) {
+        var q =
+            question || {
+                options: ['', '', '', ''],
+                answer_index: 0,
+                difficulty: 'متوسط',
+                status: 'published',
+                page_slug: studyState.filter || STUDY_PAGES[0][0],
+                sort_order: 0
+            };
+        var options = (q.options || []).slice(0, 4);
+        while (options.length < 4) options.push('');
+        var key = q.question_key || 'adm-' + Date.now().toString(36);
+
+        var html =
+            '<div class="form-grid form-grid-2">' +
+            '<div class="field"><label for="eqPage">صفحه</label><select id="eqPage">' +
+            pageOptions(q.page_slug) +
+            '</select></div>' +
+            '<div class="field"><label for="eqDifficulty">سطح</label><input id="eqDifficulty" maxlength="20" value="' +
+            esc(q.difficulty || 'متوسط') +
+            '"></div>' +
+            '</div>' +
+            '<div class="field"><label for="eqStem">صورت سؤال</label><textarea id="eqStem" rows="3" maxlength="600">' +
+            esc(q.stem || '') +
+            '</textarea></div>' +
+            options
+                .map(function (text, index) {
+                    return (
+                        '<div class="field"><label for="eqOpt' +
+                        index +
+                        '">گزینهٔ ' +
+                        faNum(index + 1) +
+                        '</label><input id="eqOpt' +
+                        index +
+                        '" maxlength="300" value="' +
+                        esc(text) +
+                        '"></div>'
+                    );
+                })
+                .join('') +
+            '<div class="form-grid form-grid-2">' +
+            '<div class="field"><label for="eqAnswer">پاسخ درست</label><select id="eqAnswer">' +
+            [0, 1, 2, 3]
+                .map(function (index) {
+                    return (
+                        '<option value="' +
+                        index +
+                        '"' +
+                        (Number(q.answer_index) === index ? ' selected' : '') +
+                        '>گزینهٔ ' +
+                        faNum(index + 1) +
+                        '</option>'
+                    );
+                })
+                .join('') +
+            '</select></div>' +
+            '<div class="field"><label for="eqStatus">وضعیت</label><select id="eqStatus">' +
+            '<option value="published"' +
+            (q.status !== 'hidden' ? ' selected' : '') +
+            '>منتشرشده (در سایت دیده شود)</option>' +
+            '<option value="hidden"' +
+            (q.status === 'hidden' ? ' selected' : '') +
+            '>پنهان</option>' +
+            '</select></div>' +
+            '</div>' +
+            '<div class="field"><label for="eqExplain">توضیح پاسخ (اختیاری)</label><textarea id="eqExplain" rows="3" maxlength="800">' +
+            esc(q.explanation || '') +
+            '</textarea></div>';
+
+        openEditor(question ? 'ویرایش سؤال' : 'سؤال جدید', html, function () {
+            var raw = [0, 1, 2, 3].map(function (index) {
+                var input = $('eqOpt' + index);
+                return input ? input.value.trim() : '';
+            });
+            var answerRaw = Number($('eqAnswer').value) || 0;
+            var list = [];
+            var mapping = {};
+            raw.forEach(function (text, index) {
+                if (text) {
+                    mapping[index] = list.length;
+                    list.push(text);
+                }
+            });
+            if (!list.length) throw new Error('حداقل یک گزینه بنویس.');
+            if (!(answerRaw in mapping)) throw new Error('گزینه‌ای که به‌عنوان پاسخ درست انتخاب کرده‌ای خالی است.');
+            var stem = $('eqStem').value.trim();
+            if (stem.length < 3) throw new Error('صورت سؤال را کامل بنویس.');
+
+            return studyApi()
+                .adminApi.saveQuestion({
+                    id: q.id || null,
+                    page_slug: $('eqPage').value,
+                    question_key: key,
+                    stem: stem,
+                    options: list,
+                    answer_index: mapping[answerRaw],
+                    explanation: $('eqExplain').value.trim(),
+                    difficulty: $('eqDifficulty').value.trim() || 'متوسط',
+                    sort_order: Number(q.sort_order) || 0,
+                    status: $('eqStatus').value
+                })
+                .then(function () {
+                    return 'سؤال ذخیره شد.';
+                });
+        });
+    }
+
+    function openCardEditor(card) {
+        var c = card || {
+            page_slug: studyState.filter || STUDY_PAGES[0][0],
+            front: '',
+            back: '',
+            hint: '',
+            status: 'published',
+            sort_order: 0
+        };
+        var key = c.card_key || 'adm-' + Date.now().toString(36);
+        var html =
+            '<div class="form-grid form-grid-2">' +
+            '<div class="field"><label for="ecPage">صفحه</label><select id="ecPage">' +
+            pageOptions(c.page_slug) +
+            '</select></div>' +
+            '<div class="field"><label for="ecStatus">وضعیت</label><select id="ecStatus">' +
+            '<option value="published"' +
+            (c.status !== 'hidden' ? ' selected' : '') +
+            '>منتشرشده</option>' +
+            '<option value="hidden"' +
+            (c.status === 'hidden' ? ' selected' : '') +
+            '>پنهان</option>' +
+            '</select></div>' +
+            '</div>' +
+            '<div class="field"><label for="ecFront">روی کارت (سؤال)</label><textarea id="ecFront" rows="3" maxlength="500">' +
+            esc(c.front || '') +
+            '</textarea></div>' +
+            '<div class="field"><label for="ecBack">پشت کارت (پاسخ)</label><textarea id="ecBack" rows="4" maxlength="2000">' +
+            esc(c.back || '') +
+            '</textarea></div>' +
+            '<div class="field"><label for="ecHint">راهنما (اختیاری)</label><input id="ecHint" maxlength="200" value="' +
+            esc(c.hint || '') +
+            '"></div>';
+
+        openEditor(card ? 'ویرایش فلش‌کارت' : 'فلش‌کارت جدید', html, function () {
+            var front = $('ecFront').value.trim();
+            var back = $('ecBack').value.trim();
+            if (front.length < 3) throw new Error('متن روی کارت را بنویس.');
+            if (back.length < 2) throw new Error('متن پشت کارت را بنویس.');
+            return studyApi()
+                .adminApi.saveCard({
+                    page_slug: $('ecPage').value,
+                    card_key: key,
+                    front: front,
+                    back: back,
+                    hint: $('ecHint').value.trim(),
+                    sort_order: Number(c.sort_order) || 0,
+                    status: $('ecStatus').value
+                })
+                .then(function () {
+                    return 'فلش‌کارت ذخیره شد.';
+                });
+        });
+    }
+
+    function openTermEditor(term) {
+        var t = term || { term_en: '', term_fa: '', definition: '', category: '', status: 'published' };
+        var html =
+            '<div class="form-grid form-grid-2">' +
+            '<div class="field"><label for="etEn">اصطلاح انگلیسی</label><input id="etEn" maxlength="120" value="' +
+            esc(t.term_en || '') +
+            '"></div>' +
+            '<div class="field"><label for="etFa">معادل فارسی</label><input id="etFa" maxlength="120" value="' +
+            esc(t.term_fa || '') +
+            '"></div>' +
+            '</div>' +
+            '<div class="field"><label for="etDefinition">تعریف کوتاه</label><textarea id="etDefinition" rows="3" maxlength="600">' +
+            esc(t.definition || '') +
+            '</textarea></div>' +
+            '<div class="form-grid form-grid-2">' +
+            '<div class="field"><label for="etCategory">دسته (اختیاری)</label><input id="etCategory" maxlength="60" value="' +
+            esc(t.category || '') +
+            '"></div>' +
+            '<div class="field"><label for="etStatus">وضعیت</label><select id="etStatus">' +
+            '<option value="published"' +
+            (t.status !== 'hidden' ? ' selected' : '') +
+            '>منتشرشده</option>' +
+            '<option value="hidden"' +
+            (t.status === 'hidden' ? ' selected' : '') +
+            '>پنهان</option>' +
+            '</select></div>' +
+            '</div>';
+
+        openEditor(term ? 'ویرایش واژه' : 'واژهٔ جدید', html, function () {
+            var en = $('etEn').value.trim();
+            if (en.length < 2) throw new Error('اصطلاح انگلیسی را بنویس.');
+            return studyApi()
+                .adminApi.saveTerm({
+                    term_en: en,
+                    term_fa: $('etFa').value.trim(),
+                    definition: $('etDefinition').value.trim(),
+                    category: $('etCategory').value.trim(),
+                    status: $('etStatus').value
+                })
+                .then(function () {
+                    return 'واژه ذخیره شد.';
+                });
+        });
+    }
+
+    function removeQuestion(question) {
+        confirmDialog('سؤال «' + short(question.stem, 60) + '» حذف شود؟', 'حذف سؤال').then(function (ok) {
+            if (!ok) return;
+            studyApi()
+                .adminApi.deleteQuestion(question.id)
+                .then(function () {
+                    toast('سؤال حذف شد.', 'success');
+                    loadStudy();
+                })
+                .catch(function (error) {
+                    fail(error, 'studyNotice');
+                });
+        });
+    }
+
+    function removeCard(card) {
+        confirmDialog('فلش‌کارت «' + short(card.front, 50) + '» حذف شود؟', 'حذف فلش‌کارت').then(function (ok) {
+            if (!ok) return;
+            studyApi()
+                .adminApi.deleteCard(card.id)
+                .then(function () {
+                    toast('فلش‌کارت حذف شد.', 'success');
+                    loadStudy();
+                })
+                .catch(function (error) {
+                    fail(error, 'studyNotice');
+                });
+        });
+    }
+
+    function removeTerm(term) {
+        confirmDialog('واژهٔ «' + term.term_en + '» حذف شود؟', 'حذف واژه').then(function (ok) {
+            if (!ok) return;
+            studyApi()
+                .adminApi.deleteTerm(term.id)
+                .then(function () {
+                    toast('واژه حذف شد.', 'success');
+                    loadStudy();
+                })
+                .catch(function (error) {
+                    fail(error, 'studyNotice');
+                });
+        });
+    }
+
+    function onImportStudy(btn) {
+        var s = studyApi();
+        if (!s) {
+            notify('studyNotice', 'بستهٔ یادگیری در این نسخه فعال نیست.', 'error');
+            return;
+        }
+        notify('studyNotice', '');
+        busy(btn, true, 'در حال وارد کردن...');
+        s.adminApi
+            .importStudy(function (progress) {
+                if (progress && progress.total) {
+                    btn.textContent = 'در حال وارد کردن ' + progress.done + ' از ' + progress.total + '...';
+                }
+            })
+            .then(function (result) {
+                notify('studyNotice', (result && result.message) || 'وارد شد.', 'success');
+                toast((result && result.message) || 'وارد شد.', 'success');
+                loadStudy();
+            })
+            .catch(function (error) {
+                fail(error, 'studyNotice');
+            })
+            .then(function () {
+                busy(btn, false);
+            });
+    }
+
+    function loadViews() {
+        var s = studyApi();
+        if (!s) {
+            notify('viewsNotice', 'آمار بازدید در این نسخه فعال نیست.', 'error');
+            return;
+        }
+        notify('viewsNotice', '');
+        s.views
+            .stats(30)
+            .then(function (stats) {
+                var counts = $('viewsCounts');
+                if (counts) {
+                    counts.innerHTML = [
+                        statBox(stats.total, 'بازدید کل (۳۰ روز)'),
+                        statBox(stats.pages.length, 'صفحهٔ دارای بازدید'),
+                        statBox(stats.series.length, 'روز دارای بازدید')
+                    ].join('');
+                }
+                var body = $('viewsPagesBody');
+                var wrap = $('viewsPagesWrap');
+                var empty = $('viewsEmpty');
+                if (!stats.pages.length) {
+                    showEl(wrap, false);
+                    showEl(empty, true);
+                } else {
+                    showEl(empty, false);
+                    showEl(wrap, true);
+                    if (body) {
+                        body.innerHTML = stats.pages
+                            .slice(0, 25)
+                            .map(function (row) {
+                                return (
+                                    '<tr><td>' +
+                                    esc(pageLabel(row.path)) +
+                                    '</td><td>' +
+                                    faNum(row.hits) +
+                                    '</td></tr>'
+                                );
+                            })
+                            .join('');
+                    }
+                }
+                var series = $('viewsSeries');
+                if (series) {
+                    var max = stats.series.reduce(function (acc, row) {
+                        return Math.max(acc, Number(row.hits) || 0);
+                    }, 0);
+                    if (!max) max = 1;
+                    series.innerHTML = stats.series
+                        .slice(-14)
+                        .map(function (row) {
+                            var percent = Math.round((Number(row.hits) / max) * 100);
+                            return (
+                                '<div class="st-page-row"><div class="st-progress-label"><span>' +
+                                esc(row.day) +
+                                '</span><strong>' +
+                                faNum(row.hits) +
+                                '</strong></div><div class="st-bar"><span style="width:' +
+                                percent +
+                                '%"></span></div></div>'
+                            );
+                        })
+                        .join('');
+                }
+            })
+            .catch(function (error) {
+                fail(error, 'viewsNotice');
+            });
+    }
+
     function bind() {
         $('adminLoginForm').addEventListener('submit', onLogin);
         $('adminLogoutBtn').addEventListener('click', onLogout);
@@ -1268,6 +1901,37 @@
                 onImport(this);
             });
         }
+
+        var studyImportBtn = $('studyImportBtn');
+        if (studyImportBtn) {
+            studyImportBtn.addEventListener('click', function () {
+                onImportStudy(this);
+            });
+        }
+        var studyReloadBtn = $('studyReloadBtn');
+        if (studyReloadBtn) studyReloadBtn.addEventListener('click', loadStudy);
+        var quizAddBtn = $('quizAddBtn');
+        if (quizAddBtn) {
+            quizAddBtn.addEventListener('click', function () {
+                openQuizEditor(null);
+            });
+        }
+        var cardAddBtn = $('cardAddBtn');
+        if (cardAddBtn) {
+            cardAddBtn.addEventListener('click', function () {
+                openCardEditor(null);
+            });
+        }
+        var termAddBtn = $('termAddBtn');
+        if (termAddBtn) {
+            termAddBtn.addEventListener('click', function () {
+                openTermEditor(null);
+            });
+        }
+        var studyModalClose = $('studyModalClose');
+        if (studyModalClose) studyModalClose.addEventListener('click', closeEditor);
+        var studyModalCancel = $('studyModalCancel');
+        if (studyModalCancel) studyModalCancel.addEventListener('click', closeEditor);
         $('pageForm').addEventListener('submit', function (event) {
             event.preventDefault();
             var btn = $('pageSaveBtn');
