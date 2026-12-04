@@ -660,6 +660,10 @@ a.st-btn-solid {
     text-decoration: none;
 }
 
+a.st-chip {
+    text-decoration: none;
+}
+
 .st-page-row {
     display: flex;
     flex-direction: column;
@@ -706,6 +710,214 @@ a.st-btn-solid {
     padding: 4px 9px;
     font-size: 0.78rem;
     line-height: 1.4;
+}
+
+/* ------------------------------------------------------------
+   ۱۲.۵) تعامل: امتیاز، پرسش و پاسخ، اشتراک‌گذاری
+   ------------------------------------------------------------ */
+.st-rate {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 4px 9px;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    background: var(--inset-bg);
+}
+
+.st-star {
+    padding: 0 1px;
+    font-size: 0.95rem;
+    line-height: 1;
+    color: var(--text-muted);
+    background: none;
+    border: none;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.st-star:hover:not(:disabled),
+.st-star:focus-visible {
+    color: var(--accent-teal);
+    transform: scale(1.12);
+}
+
+.st-star.is-on {
+    color: var(--accent-teal);
+}
+
+.st-star:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.st-rate-label {
+    margin-inline-start: 5px;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+}
+
+.st-qna-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.st-qna-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 6px;
+    font-size: 0.82rem;
+    color: var(--text-muted);
+}
+
+.st-qna-answer {
+    margin-top: 8px;
+    padding: 9px 11px;
+    border-inline-start: 3px solid var(--accent-teal);
+    background: var(--hover-teal-bg);
+    border-radius: var(--radius-sm);
+}
+
+.st-qna-answer p {
+    margin: 4px 0 0;
+}
+
+.st-qna-pending {
+    margin-top: 8px;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+
+.st-share-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.st-qr {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 14px;
+    border: 1px dashed var(--border-color);
+    border-radius: var(--radius-md);
+}
+
+.st-qr img {
+    width: 160px;
+    height: 160px;
+    background: #FFFFFF;
+    padding: 8px;
+    border-radius: var(--radius-sm);
+}
+
+.st-field select {
+    padding: 9px 11px;
+    font-family: inherit;
+    font-size: 0.92rem;
+    color: var(--text-main);
+    background: var(--inset-bg);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+}
+
+/* ------------------------------------------------------------
+   ۱۲) مرور امروز: تقویم مطالعه، آزمون زمان‌دار
+   ------------------------------------------------------------ */
+.rv-calendar {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(13px, 1fr));
+    gap: 3px;
+    margin-bottom: 10px;
+}
+
+.rv-cell {
+    display: block;
+    aspect-ratio: 1 / 1;
+    min-height: 12px;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--border-color) 55%, transparent);
+}
+
+.rv-cell.lv-0 {
+    background: color-mix(in srgb, var(--border-color) 45%, transparent);
+}
+
+.rv-cell.lv-1 {
+    background: color-mix(in srgb, var(--accent-teal) 30%, transparent);
+}
+
+.rv-cell.lv-2 {
+    background: color-mix(in srgb, var(--accent-teal) 60%, transparent);
+}
+
+.rv-cell.lv-3 {
+    background: var(--accent-teal);
+}
+
+.rv-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+}
+
+.rv-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.rv-legend .rv-cell {
+    width: 12px;
+    height: 12px;
+    min-height: 12px;
+}
+
+.rv-exam-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+    margin: 6px 0 12px;
+    font-size: 0.92rem;
+    color: var(--text-main);
+}
+
+.rv-timer {
+    font-variant-numeric: tabular-nums;
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--border-color);
+    background: var(--inset-bg);
+    color: var(--accent-ink);
+}
+
+.rv-timer.is-low {
+    border-color: var(--danger);
+    color: var(--danger-ink);
+    background: color-mix(in srgb, var(--danger) 14%, transparent);
+}
+
+.st-option.is-disabled {
+    opacity: 0.7;
+    cursor: default;
+}
+
+@media print {
+    .rv-calendar,
+    .rv-legend,
+    .rv-exam-head {
+        display: none !important;
+    }
 }
 .st-btn-solid {
     padding: 9px 16px;
@@ -872,5 +1084,124 @@ a.st-btn-solid {
 
     a[href]::after {
         content: '';
+    }
+}
+
+/* ------------------------------------------------------------
+   ۱۴) راحتی مطالعه: تمرکز، اندازهٔ فونت، مرور سریع، ابزارها
+   ------------------------------------------------------------ */
+:root {
+    --st-font-scale: 1;
+}
+
+main.content-container {
+    font-size: calc(1rem * var(--st-font-scale));
+}
+
+.st-read-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    justify-content: flex-end;
+    margin: -6px 0 14px;
+}
+
+.st-read-tools .st-chip {
+    padding: 6px 11px;
+    font-size: 0.78rem;
+}
+
+.st-read-tools .st-chip.is-on {
+    background: var(--hover-teal-bg);
+    border-color: var(--accent-teal);
+    color: var(--accent-ink);
+}
+
+/* حالت تمرکز: حواشی پنهان، متن درشت‌تر و وسط‌چین */
+body.st-focus .site-header,
+body.st-focus .site-footer,
+body.st-focus footer,
+body.st-focus .crumbs,
+body.st-focus .toc,
+body.st-focus .toc-nav,
+body.st-focus #siteAnnounce,
+body.st-focus .st-related,
+body.st-focus .st-next,
+body.st-focus .back-to-top,
+body.st-focus .scroll-progress,
+body.st-focus .site-announce {
+    display: none !important;
+}
+
+body.st-focus main.content-container {
+    max-width: 940px;
+    margin-inline: auto;
+    padding-block: 24px 60px;
+}
+
+body.st-focus .accordion-content {
+    line-height: 2.1;
+}
+
+/* حالت مرور سریع: فقط خلاصه‌ها */
+.st-item-summary {
+    display: none;
+    margin: 6px 0 0;
+    font-size: 0.86rem;
+    line-height: 1.9;
+    color: var(--text-muted);
+}
+
+body.st-review .st-item-summary {
+    display: block;
+}
+
+body.st-review .accordion-content {
+    display: none !important;
+}
+
+body.st-review .accordion-item {
+    border-color: color-mix(in srgb, var(--accent-teal) 35%, var(--border-color));
+}
+
+body.st-review .st-item-actions {
+    display: none;
+}
+
+/* پیام میان‌برها */
+.st-keys {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.st-keys li {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 8px 10px;
+    font-size: 0.86rem;
+    background: var(--inset-bg);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+}
+
+.st-keys kbd {
+    padding: 2px 7px;
+    font-family: inherit;
+    font-size: 0.78rem;
+    color: var(--text-main);
+    background: var(--bg-card-hover);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+}
+
+@media print {
+    .st-read-tools {
+        display: none !important;
     }
 }

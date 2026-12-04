@@ -2316,3 +2316,38 @@ a.profile-link {
         display: none !important;
     }
 }
+
+/* ------------------------------------------------------------
+   دسترس‌پذیری: لینک پرش به محتوای اصلی (فقط با Tab دیده می‌شود)
+   ------------------------------------------------------------ */
+.skip-link {
+    position: absolute;
+    inset-inline-start: 12px;
+    top: -60px;
+    z-index: 2000;
+    padding: 10px 16px;
+    font-size: 0.9rem;
+    color: var(--on-accent);
+    background: var(--accent-teal);
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
+    text-decoration: none;
+    transition: top 0.18s ease;
+}
+
+.skip-link:focus,
+.skip-link:focus-visible {
+    top: 0;
+    outline: 3px solid var(--accent-primary);
+    outline-offset: 2px;
+}
+
+:focus-visible {
+    outline: 2px solid var(--accent-teal);
+    outline-offset: 2px;
+}
+
+@media print {
+    .skip-link {
+        display: none !important;
+    }
+}

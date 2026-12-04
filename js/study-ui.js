@@ -62,6 +62,9 @@
         quizCache: Object.create(null),
         cardCache: Object.create(null),
         glossary: null,
+        ratings: Object.create(null),
+        myRatings: Object.create(null),
+        summaries: Object.create(null),
         settings: { progress: true, quiz: true, flashcards: true, glossary: true, notes: true },
         broken: Object.create(null),
     };
@@ -143,6 +146,8 @@
     }
 
     /* ---------- آمار بازدید ---------- */
+    var viewStartedAt = Date.now();
+
     function trackView() {
         try {
             var key = 'charcot-viewed:' + PAGE;
@@ -154,6 +159,29 @@
         } catch (e) {
             /* بی‌اهمیت */
         }
+    }
+
+    /** زمان ماندن در صفحه (ثانیه) — یک‌بار در هر نشست، بدون دادهٔ شخصی */
+    function trackDwell() {
+        try {
+            var key = 'charcot-dwell:' + PAGE;
+            if (window.sessionStorage && sessionStorage.getItem(key)) return;
+            var seconds = Math.round((Date.now() - viewStartedAt) / 1000);
+            if (seconds < 3) return;
+            if (window.sessionStorage) sessionStorage.setItem(key, '1');
+            safeCall(function () {
+                return api.study.views.trackTime(PAGE, seconds);
+            });
+        } catch (e) {
+            /* بی‌اهمیت */
+        }
+    }
+
+    function initDwellTracking() {
+        document.addEventListener('visibilitychange', function () {
+            if (document.visibilityState === 'hidden') trackDwell();
+        });
+        window.addEventListener('pagehide', trackDwell);
     }
 
     /* ---------- تنظیمات قابلیت‌ها ---------- */
@@ -215,6 +243,34 @@
                     actions.appendChild(noteBtn);
                 }
 
+                if (engageReady()) {
+                    actions.appendChild(rateChip(item));
+
+                    var askBtn = el('button', 'st-chip', '❓ پرسش');
+                    askBtn.type = 'button';
+                    askBtn.addEventListener('click', function (event) {
+                        event.preventDefault();
+                        openQna(item.id, itemTitle(item));
+                    });
+                    actions.appendChild(askBtn);
+
+                    var reportBtn = el('button', 'st-chip', '🚩 گزارش خطا');
+                    reportBtn.type = 'button';
+                    reportBtn.addEventListener('click', function (event) {
+                        event.preventDefault();
+                        openReport(item.id, itemTitle(item));
+                    });
+                    actions.appendChild(reportBtn);
+                }
+
+                var shareBtn = el('button', 'st-chip', '📤 اشتراک');
+                shareBtn.type = 'button';
+                shareBtn.addEventListener('click', function (event) {
+                    event.preventDefault();
+                    openShare(item.id, itemTitle(item));
+                });
+                actions.appendChild(shareBtn);
+
                 var linkBtn = el('button', 'st-chip', '🔗 کپی لینک');
                 linkBtn.type = 'button';
                 linkBtn.addEventListener('click', function (event) {
@@ -228,6 +284,7 @@
         });
         paintReadState();
         renderProgress();
+        paintSummaries();
     }
 
     function paintReadState() {
@@ -380,6 +437,11 @@
             window.print();
         });
         actions.appendChild(printBtn);
+
+        var reviewLink = el('a', 'st-chip', '🎯 مرور امروز');
+        reviewLink.href = 'panel.html#review';
+        reviewLink.title = 'کارت‌ها و مطلب‌های سررسیده برای مرور امروز';
+        actions.appendChild(reviewLink);
 
         var lastSeen = lastSeenElsewhere();
         if (lastSeen) {
@@ -657,6 +719,719 @@
         } catch (e) {
             return '';
         }
+    }
+
+    /* ---------- امتیاز، پرسش و پاسخ، گزارش خطا، اشتراک‌گذاری ---------- */
+    function engageReady() {
+        return !!(api.engage && api.capabilities && api.capabilities.engage !== false);
+    }
+
+    function rateChip(item) {
+        var wrap = el('span', 'st-rate');
+        wrap.setAttribute('data-key', item.id);
+        for (var value = 1; value <= 5; value += 1) {
+            (function (score) {
+                var star = el('button', 'st-star', '☆');
+                star.type = 'button';
+                star.setAttribute('data-value', String(score));
+                star.setAttribute('aria-label', 'امتیاز ' + score + ' از ۵');
+                star.title = 'امتیاز ' + score + ' از ۵';
+                star.addEventListener('click', function (event) {
+                    event.preventDefault();
+                    sendRating(item.id, score, wrap);
+                });
+                wrap.appendChild(star);
+            })(value);
+        }
+        var label = el('span', 'st-rate-label', '');
+        label.setAttribute('data-role', 'avg');
+        wrap.appendChild(label);
+        return wrap;
+    }
+
+    function sendRating(itemKey, value, wrap) {
+        if (isGuest()) {
+            toast('برای امتیاز دادن، اول وارد حساب خود شو.', 'info');
+            goLogin();
+            return;
+        }
+        wrap.querySelectorAll('.st-star').forEach(function (star) {
+            star.disabled = true;
+        });
+        safeCall(function () {
+            return api.engage.rate(PAGE, itemKey, value);
+        })
+            .then(function (res) {
+                toast((res && res.message) || 'امتیازت ثبت شد.', 'success');
+                S.myRatings[itemKey] = value;
+                return loadRatings();
+            })
+            .catch(function (error) {
+                toast((error && error.message) || 'ثبت امتیاز ممکن نشد.', 'error');
+            })
+            .then(function () {
+                wrap.querySelectorAll('.st-star').forEach(function (star) {
+                    star.disabled = false;
+                });
+            });
+    }
+
+    function loadRatings() {
+        if (!engageReady()) return Promise.resolve();
+        return safeCall(function () {
+            return api.engage.ratings(PAGE);
+        }).then(function (rows) {
+            S.ratings = Object.create(null);
+            (rows || []).forEach(function (row) {
+                S.ratings[row.item_key] = row;
+            });
+            paintRatings();
+        });
+    }
+
+    function loadMyRatings() {
+        if (isGuest() || !engageReady()) {
+            S.myRatings = Object.create(null);
+            paintRatings();
+            return Promise.resolve();
+        }
+        return safeCall(function () {
+            return api.engage.myRatings(PAGE);
+        }).then(function (rows) {
+            S.myRatings = Object.create(null);
+            (rows || []).forEach(function (row) {
+                S.myRatings[row.item_key] = Number(row.rating) || 0;
+            });
+            paintRatings();
+        });
+    }
+
+    function paintRatings() {
+        document.querySelectorAll('.st-rate').forEach(function (wrap) {
+            var key = wrap.getAttribute('data-key');
+            var mine = Number(S.myRatings[key] || 0);
+            wrap.querySelectorAll('.st-star').forEach(function (star) {
+                var score = Number(star.getAttribute('data-value'));
+                var on = score <= mine;
+                star.classList.toggle('is-on', on);
+                star.textContent = on ? '★' : '☆';
+            });
+            var label = wrap.querySelector('[data-role="avg"]');
+            if (!label) return;
+            var stats = S.ratings[key];
+            if (stats && stats.votes) {
+                label.textContent = 'میانگین ' + stats.average + ' از ۵ (' + stats.votes + ' رأی)';
+            } else {
+                label.textContent = mine ? 'امتیاز تو: ' + mine : '';
+            }
+        });
+    }
+
+    function openQna(itemKey, title) {
+        if (!engageReady()) return;
+        var wrapper = el('div');
+        wrapper.style.display = 'flex';
+        wrapper.style.flexDirection = 'column';
+        wrapper.style.gap = '14px';
+
+        var list = el('div', 'st-qna-list');
+        var empty = el('div', 'st-empty', 'هنوز پرسشی برای این مطلب ثبت نشده است.');
+        wrapper.appendChild(list);
+        wrapper.appendChild(empty);
+
+        var field = el('div', 'st-field');
+        field.appendChild(el('label', null, 'پرسش تو'));
+        var textarea = el('textarea');
+        textarea.rows = 3;
+        textarea.placeholder = 'مثلاً: در این بخش منظور از «پاسخ جبرانی» چیست؟';
+        field.appendChild(textarea);
+        wrapper.appendChild(field);
+        wrapper.appendChild(
+            el('p', 'st-hint', 'پرسش بعد از پاسخ مدیر در همین صفحه برای همهٔ کاربران نمایش داده می‌شود.')
+        );
+
+        var modal = openModal({ title: title ? 'پرسش و پاسخ — ' + title : 'پرسش و پاسخ', body: wrapper });
+
+        function render(rows) {
+            clear(list);
+            if (!rows.length) {
+                empty.style.display = 'block';
+                return;
+            }
+            empty.style.display = 'none';
+            rows.forEach(function (row) {
+                var box = el('div', 'st-note-item');
+                var head = el('div', 'st-qna-head');
+                head.appendChild(el('strong', null, (row.author_label || 'کاربر') + ' پرسید:'));
+                head.appendChild(el('span', null, formatDate(row.created_at)));
+                box.appendChild(head);
+                box.appendChild(el('p', null, row.question));
+                if (row.status === 'approved' && row.answer) {
+                    var answer = el('div', 'st-qna-answer');
+                    answer.appendChild(el('strong', null, 'پاسخ مدیر:'));
+                    answer.appendChild(el('p', null, row.answer));
+                    box.appendChild(answer);
+                } else {
+                    box.appendChild(el('div', 'st-qna-pending', '⏳ در انتظار تأیید مدیر'));
+                }
+                list.appendChild(box);
+            });
+        }
+
+        function refresh() {
+            return safeCall(function () {
+                return api.engage.questions(PAGE, itemKey);
+            }).then(render);
+        }
+
+        if (isGuest()) {
+            textarea.disabled = true;
+            modal.foot.appendChild(button('ورود / ثبت‌نام برای پرسیدن', 'st-btn-solid', goLogin));
+            modal.foot.appendChild(button('بستن', 'st-btn-ghost', closeModal));
+            refresh();
+            return;
+        }
+
+        var send = button('📨 ثبت پرسش', 'st-btn-solid', function () {
+            var value = textarea.value.trim();
+            if (value.length < 5) {
+                toast('سؤالت را کامل‌تر بنویس.', 'info');
+                textarea.focus();
+                return;
+            }
+            send.disabled = true;
+            safeCall(function () {
+                return api.engage.ask({ page_slug: PAGE, item_key: itemKey, question: value });
+            })
+                .then(function (res) {
+                    toast((res && res.message) || 'پرسشت ثبت شد.', 'success');
+                    textarea.value = '';
+                    return refresh();
+                })
+                .catch(function (error) {
+                    toast((error && error.message) || 'ثبت پرسش ممکن نشد.', 'error');
+                })
+                .then(function () {
+                    send.disabled = false;
+                });
+        });
+        modal.foot.appendChild(send);
+        modal.foot.appendChild(button('بستن', 'st-btn-ghost', closeModal));
+        refresh();
+    }
+
+    function openReport(itemKey, title) {
+        if (!engageReady()) return;
+        var wrapper = el('div');
+        wrapper.style.display = 'flex';
+        wrapper.style.flexDirection = 'column';
+        wrapper.style.gap = '12px';
+
+        var kindField = el('div', 'st-field');
+        kindField.appendChild(el('label', null, 'نوع گزارش'));
+        var select = el('select');
+        [
+            ['error', '❌ مطلب علمی اشتباه است'],
+            ['typo', '✏️ غلط تایپی یا نگارشی'],
+            ['suggestion', '💡 پیشنهاد بهبود'],
+            ['other', '📮 موضوع دیگر'],
+        ].forEach(function (pair) {
+            var option = el('option', null, pair[1]);
+            option.value = pair[0];
+            select.appendChild(option);
+        });
+        kindField.appendChild(select);
+        wrapper.appendChild(kindField);
+
+        var messageField = el('div', 'st-field');
+        messageField.appendChild(el('label', null, 'توضیح'));
+        var textarea = el('textarea');
+        textarea.rows = 4;
+        textarea.placeholder = 'کدام قسمت و چه چیزی اشتباه است؟ اگر منبع داری بنویس.';
+        messageField.appendChild(textarea);
+        wrapper.appendChild(messageField);
+
+        var contactField = el('div', 'st-field');
+        contactField.appendChild(el('label', null, 'راه ارتباطی (اختیاری)'));
+        var contact = el('input');
+        contact.type = 'text';
+        contact.placeholder = 'ایمیل یا آیدی تلگرام، اگر می‌خواهی جواب بگیری';
+        contactField.appendChild(contact);
+        wrapper.appendChild(contactField);
+
+        var modal = openModal({ title: title ? 'گزارش مشکل — ' + title : 'گزارش مشکل', body: wrapper });
+
+        if (isGuest()) {
+            textarea.disabled = true;
+            contact.disabled = true;
+            modal.foot.appendChild(button('ورود / ثبت‌نام برای گزارش', 'st-btn-solid', goLogin));
+            modal.foot.appendChild(button('بستن', 'st-btn-ghost', closeModal));
+            return;
+        }
+
+        var send = button('📨 ارسال گزارش', 'st-btn-solid', function () {
+            var value = textarea.value.trim();
+            if (value.length < 5) {
+                toast('توضیح را کامل‌تر بنویس.', 'info');
+                textarea.focus();
+                return;
+            }
+            send.disabled = true;
+            safeCall(function () {
+                return api.engage.report({
+                    page_slug: PAGE,
+                    item_key: itemKey,
+                    item_title: title || '',
+                    kind: select.value,
+                    message: value,
+                    contact: contact.value.trim(),
+                });
+            })
+                .then(function (res) {
+                    toast((res && res.message) || 'گزارشت ثبت شد.', 'success');
+                    closeModal();
+                })
+                .catch(function (error) {
+                    toast((error && error.message) || 'ثبت گزارش ممکن نشد.', 'error');
+                })
+                .then(function () {
+                    send.disabled = false;
+                });
+        });
+        modal.foot.appendChild(send);
+        modal.foot.appendChild(button('بستن', 'st-btn-ghost', closeModal));
+    }
+
+    function openShare(itemKey, title) {
+        var url = window.location.origin + window.location.pathname + '#' + itemKey;
+        var text = (title ? title + ' — ' : '') + 'شارکوت';
+        var wrapper = el('div');
+        wrapper.style.display = 'flex';
+        wrapper.style.flexDirection = 'column';
+        wrapper.style.gap = '12px';
+
+        var links = el('div', 'st-share-row');
+        [
+            ['📨 تلگرام', 'https://t.me/share/url?url=' + encodeURIComponent(url) + '&text=' + encodeURIComponent(text)],
+            ['💬 واتساپ', 'https://wa.me/?text=' + encodeURIComponent(text + '\n' + url)],
+            ['🐦 توییتر', 'https://twitter.com/intent/tweet?url=' + encodeURIComponent(url) + '&text=' + encodeURIComponent(text)],
+        ].forEach(function (pair) {
+            var link = el('a', 'st-chip', pair[0]);
+            link.href = pair[1];
+            link.target = '_blank';
+            link.rel = 'noopener';
+            links.appendChild(link);
+        });
+        var copyBtn = el('button', 'st-chip', '🔗 کپی لینک');
+        copyBtn.type = 'button';
+        copyBtn.addEventListener('click', function () {
+            copyLink(itemKey);
+        });
+        links.appendChild(copyBtn);
+        wrapper.appendChild(links);
+
+        var pageUrl = window.location.origin + window.location.pathname;
+        var qrBox = el('div', 'st-qr');
+        var qr = el('img');
+        qr.alt = 'کد QR این صفحه';
+        qr.loading = 'lazy';
+        qr.src = 'img/qr/' + String(PAGE).replace('.html', '') + '.png';
+        qr.addEventListener('error', function () {
+            qrBox.hidden = true;
+        });
+        qrBox.appendChild(qr);
+        qrBox.appendChild(el('span', 'st-hint', 'این کد را در کلاس یا گروه به اشتراک بگذار'));
+        wrapper.appendChild(qrBox);
+        wrapper.appendChild(el('p', 'st-hint', 'نشانی: ' + pageUrl));
+
+        var extras = el('div', 'st-share-row');
+        var booklet = el('a', 'st-chip', '🖨️ جزوهٔ چاپی کیس‌ها');
+        booklet.href = 'print-cases.html';
+        booklet.target = '_blank';
+        booklet.rel = 'noopener';
+        extras.appendChild(booklet);
+        var whatsNew = el('a', 'st-chip', '🆕 تازه‌ها');
+        whatsNew.href = 'whats-new.html';
+        extras.appendChild(whatsNew);
+        wrapper.appendChild(extras);
+
+        var modal = openModal({ title: 'اشتراک‌گذاری', body: wrapper });
+        modal.foot.appendChild(button('بستن', 'st-btn-ghost', closeModal));
+    }
+
+    /* ---------- راحتی مطالعه: تمرکز، فونت، مرور سریع، خواندن صوتی، میان‌برها ---------- */
+    var READ_KEY = 'charcot-reading';
+    var speechState = { playing: false, utterance: null };
+
+    function readPrefs() {
+        try {
+            return JSON.parse(localStorage.getItem(READ_KEY) || '{}') || {};
+        } catch (e) {
+            return {};
+        }
+    }
+
+    function writePrefs(patch) {
+        var prefs = readPrefs();
+        Object.keys(patch).forEach(function (key) {
+            prefs[key] = patch[key];
+        });
+        try {
+            localStorage.setItem(READ_KEY, JSON.stringify(prefs));
+        } catch (e) {
+            /* بی‌اهمیت */
+        }
+        return prefs;
+    }
+
+    function applyReadingPrefs() {
+        var prefs = readPrefs();
+        var scale = Number(prefs.fontScale);
+        if (!scale || scale < 0.8 || scale > 1.6) scale = 1;
+        document.documentElement.style.setProperty('--st-font-scale', String(scale));
+        if (document.body) {
+            document.body.classList.toggle('st-focus', !!prefs.focus);
+            document.body.classList.toggle('st-review', !!prefs.review);
+        }
+        syncReadTools();
+    }
+
+    function syncReadTools() {
+        var prefs = readPrefs();
+        var focusBtn = document.querySelector('[data-act="focus"]');
+        if (focusBtn) focusBtn.classList.toggle('is-on', !!prefs.focus);
+        var reviewBtn = document.querySelector('[data-act="review"]');
+        if (reviewBtn) reviewBtn.classList.toggle('is-on', !!prefs.review);
+        var speakBtn = document.querySelector('[data-act="speak"]');
+        if (speakBtn) {
+            speakBtn.classList.toggle('is-on', speechState.playing);
+            speakBtn.textContent = speechState.playing ? '⏹ توقف خواندن' : '🔊 خواندن';
+        }
+    }
+
+    function ensureReadTools() {
+        var main = mainEl();
+        if (!main) return;
+        if (document.getElementById('stReadTools')) {
+            syncReadTools();
+            return;
+        }
+        var bar = el('div', 'st-read-tools');
+        bar.id = 'stReadTools';
+
+        var focusBtn = el('button', 'st-chip', '🎯 تمرکز');
+        focusBtn.type = 'button';
+        focusBtn.setAttribute('data-act', 'focus');
+        focusBtn.title = 'پنهان‌کردن منو و فوتر برای مطالعهٔ متمرکز (کلید F)';
+        focusBtn.addEventListener('click', toggleFocus);
+        bar.appendChild(focusBtn);
+
+        var minusBtn = el('button', 'st-chip', 'A−');
+        minusBtn.type = 'button';
+        minusBtn.title = 'کوچک‌کردن متن';
+        minusBtn.addEventListener('click', function () {
+            scaleFont(-0.1);
+        });
+        bar.appendChild(minusBtn);
+
+        var plusBtn = el('button', 'st-chip', 'A+');
+        plusBtn.type = 'button';
+        plusBtn.title = 'بزرگ‌کردن متن';
+        plusBtn.addEventListener('click', function () {
+            scaleFont(0.1);
+        });
+        bar.appendChild(plusBtn);
+
+        var reviewBtn = el('button', 'st-chip', '📝 مرور سریع');
+        reviewBtn.type = 'button';
+        reviewBtn.setAttribute('data-act', 'review');
+        reviewBtn.title = 'نمایش فقط خلاصهٔ مطلب‌ها (کلید S)';
+        reviewBtn.addEventListener('click', toggleReview);
+        bar.appendChild(reviewBtn);
+
+        var speakBtn = el('button', 'st-chip', '🔊 خواندن');
+        speakBtn.type = 'button';
+        speakBtn.setAttribute('data-act', 'speak');
+        speakBtn.title = 'خواندن این صفحه با صدای بلند';
+        speakBtn.addEventListener('click', toggleSpeak);
+        bar.appendChild(speakBtn);
+
+        var keysBtn = el('button', 'st-chip', '⌨️');
+        keysBtn.type = 'button';
+        keysBtn.title = 'میان‌برهای صفحه‌کلید (کلید ?)';
+        keysBtn.setAttribute('aria-label', 'میان‌برهای صفحه‌کلید');
+        keysBtn.addEventListener('click', openShortcuts);
+        bar.appendChild(keysBtn);
+
+        var installBtn = el('button', 'st-chip', '📲 نصب');
+        installBtn.type = 'button';
+        installBtn.title = 'افزودن شارکوت به صفحهٔ اصلی گوشی';
+        installBtn.setAttribute('aria-label', 'نصب روی صفحهٔ اصلی گوشی');
+        installBtn.addEventListener('click', openInstallGuide);
+        bar.appendChild(installBtn);
+
+        var toolbar = document.getElementById('stToolbar');
+        if (toolbar && toolbar.parentNode) toolbar.parentNode.insertBefore(bar, toolbar.nextSibling);
+        else main.insertBefore(bar, main.firstChild);
+
+        syncReadTools();
+    }
+
+    function toggleFocus() {
+        var prefs = readPrefs();
+        var next = !prefs.focus;
+        writePrefs({ focus: next });
+        if (document.body) document.body.classList.toggle('st-focus', next);
+        syncReadTools();
+        toast(next ? 'حالت تمرکز روشن شد (F برای خروج).' : 'حالت تمرکز خاموش شد.', 'info');
+    }
+
+    function toggleReview() {
+        var prefs = readPrefs();
+        var next = !prefs.review;
+        writePrefs({ review: next });
+        if (document.body) document.body.classList.toggle('st-review', next);
+        if (next) paintSummaries();
+        syncReadTools();
+        toast(next ? 'حالت مرور سریع: فقط خلاصه‌ها دیده می‌شوند.' : 'حالت مرور سریع خاموش شد.', 'info');
+    }
+
+    function scaleFont(delta) {
+        var prefs = readPrefs();
+        var scale = Number(prefs.fontScale) || 1;
+        scale = Math.round((scale + delta) * 100) / 100;
+        scale = Math.max(0.85, Math.min(1.5, scale));
+        writePrefs({ fontScale: scale });
+        document.documentElement.style.setProperty('--st-font-scale', String(scale));
+        toast('اندازهٔ متن: ' + Math.round(scale * 100) + '٪', 'info');
+    }
+
+    /* ---------- خواندن با صدای بلند ---------- */
+    function speechSupported() {
+        return typeof window.speechSynthesis !== 'undefined' && typeof window.SpeechSynthesisUtterance !== 'undefined';
+    }
+
+    function collectSpeakText() {
+        var parts = [];
+        var reviewing = document.body && document.body.classList.contains('st-review');
+        itemsOnPage().forEach(function (item) {
+            var title = itemTitle(item);
+            if (title) parts.push(title + '.');
+            var content = item.querySelector('.accordion-content');
+            if (!content || reviewing) return;
+            var text = String(content.textContent || '').replace(/\s+/g, ' ').trim();
+            if (text) parts.push(text.slice(0, 900));
+        });
+        return parts.join(' ');
+    }
+
+    function toggleSpeak() {
+        if (!speechSupported()) {
+            toast('مرورگر تو از خواندن صوتی پشتیبانی نمی‌کند.', 'info');
+            return;
+        }
+        if (speechState.playing) {
+            window.speechSynthesis.cancel();
+            speechState.playing = false;
+            syncReadTools();
+            return;
+        }
+        var text = collectSpeakText();
+        if (!text) {
+            toast('متنی برای خواندن پیدا نشد.', 'info');
+            return;
+        }
+        var utterance = new window.SpeechSynthesisUtterance(text.slice(0, 6000));
+        utterance.lang = 'fa-IR';
+        utterance.rate = 0.95;
+        utterance.onend = function () {
+            speechState.playing = false;
+            syncReadTools();
+        };
+        utterance.onerror = function () {
+            speechState.playing = false;
+            syncReadTools();
+        };
+        speechState.utterance = utterance;
+        speechState.playing = true;
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(utterance);
+        syncReadTools();
+        toast('خواندن شروع شد؛ دوباره بزن تا متوقف شود.', 'info');
+    }
+
+    /* ---------- نصب روی صفحهٔ اصلی گوشی ---------- */
+    function openInstallGuide() {
+        var ua = String((window.navigator && window.navigator.userAgent) || '');
+        var isIOS = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && /Mobile/.test(ua));
+        var isAndroid = /Android/.test(ua);
+        var steps = isIOS
+            ? [
+                  'مرورگر Safari را باز کن و سایت را ببین.',
+                  'دکمهٔ اشتراک‌گذاری (مربع با فلش رو به بالا) را بزن.',
+                  'گزینهٔ «Add to Home Screen» / «افزودن به صفحهٔ اصلی» را انتخاب کن.',
+                  'نام «شارکوت» بگذار و Add را بزن.',
+              ]
+            : isAndroid
+              ? [
+                    'مرورگر Chrome را باز کن و سایت را ببین.',
+                    'منوی سه‌نقطهٔ بالا سمت راست را باز کن.',
+                    'گزینهٔ «Add to Home screen» / «افزودن به صفحهٔ اصلی» را بزن.',
+                    'تأیید کن تا آیکون شارکوت روی صفحهٔ گوشی بیاید.',
+                ]
+              : [
+                    'در کامپیوتر، از منوی مرورگر «Install» یا «نصب برنامه» را بزن (کروم/اج).',
+                    'در اندروید: منوی سه‌نقطه → «افزودن به صفحهٔ اصلی».',
+                    'در آیفون: Safari → دکمهٔ اشتراک‌گذاری → «افزودن به صفحهٔ اصلی».',
+                ];
+        var wrapper = el('div');
+        var list = el('ol', 'st-keys');
+        list.style.gridTemplateColumns = '1fr';
+        steps.forEach(function (step) {
+            list.appendChild(el('li', null, step));
+        });
+        wrapper.appendChild(list);
+        wrapper.appendChild(
+            el('p', 'st-hint', 'بعد از نصب، آیکون شارکوت مثل یک برنامه باز می‌شود و لازم نیست هر بار آدرس را تایپ کنی.')
+        );
+        var modal = openModal({ title: '📲 نصب شارکوت روی صفحهٔ اصلی', body: wrapper });
+        modal.foot.appendChild(button('بستن', 'st-btn-ghost', closeModal));
+    }
+
+    /* ---------- میان‌برهای صفحه‌کلید ---------- */
+    function currentItem() {
+        var items = itemsOnPage();
+        if (!items.length) return null;
+        var best = items[0];
+        var bestDistance = Infinity;
+        var middle = window.innerHeight / 2;
+        items.forEach(function (item) {
+            var rect = item.getBoundingClientRect();
+            var distance = Math.abs(rect.top + rect.height / 2 - middle);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = item;
+            }
+        });
+        return best;
+    }
+
+    function jumpItem(step) {
+        var items = itemsOnPage();
+        if (!items.length) return;
+        var current = currentItem();
+        var index = items.indexOf(current);
+        var target = items[Math.max(0, Math.min(items.length - 1, (index === -1 ? 0 : index) + step))];
+        if (!target) return;
+        var header = target.querySelector('.accordion-header');
+        if (header && header.getAttribute('aria-expanded') !== 'true') {
+            try {
+                header.click();
+            } catch (e) {
+                /* بی‌اهمیت */
+            }
+        }
+        try {
+            target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } catch (e) {
+            target.scrollIntoView();
+        }
+    }
+
+    function initShortcuts() {
+        document.addEventListener('keydown', function (event) {
+            var target = event.target;
+            var tag = (target && target.tagName) || '';
+            if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag) || (target && target.isContentEditable)) return;
+            if (event.ctrlKey || event.metaKey || event.altKey) return;
+            var key = String(event.key || '').toLowerCase();
+            if (key === 'j' || key === 'k') {
+                event.preventDefault();
+                jumpItem(key === 'j' ? 1 : -1);
+            } else if (key === 'r') {
+                event.preventDefault();
+                var item = currentItem();
+                if (item) toggleRead(item.id, null);
+            } else if (key === 'f') {
+                event.preventDefault();
+                toggleFocus();
+            } else if (key === 's') {
+                event.preventDefault();
+                toggleReview();
+            } else if (key === '/') {
+                event.preventDefault();
+                var searchBtn = document.getElementById('searchBtn');
+                if (searchBtn) searchBtn.click();
+            } else if (key === '?') {
+                event.preventDefault();
+                openShortcuts();
+            } else if (key === 'escape' && S.modal) {
+                closeModal();
+            }
+        });
+    }
+
+    function openShortcuts() {
+        var list = el('ul', 'st-keys');
+        [
+            ['J / K', 'مطلب بعدی / قبلی'],
+            ['R', 'علامت «خواندم» برای مطلب جاری'],
+            ['F', 'روشن/خاموش حالت تمرکز'],
+            ['S', 'حالت مرور سریع (فقط خلاصه‌ها)'],
+            ['/', 'جست‌وجو'],
+            ['Ctrl + K', 'جست‌وجو (هر جا)'],
+            ['Esc', 'بستن پنجره'],
+            ['?', 'همین راهنما'],
+        ].forEach(function (pair) {
+            var item = el('li');
+            item.appendChild(el('kbd', null, pair[0]));
+            item.appendChild(el('span', null, pair[1]));
+            list.appendChild(item);
+        });
+        var wrapper = el('div');
+        wrapper.appendChild(list);
+        wrapper.appendChild(
+            el('p', 'st-hint', 'میان‌برها وقتی کار می‌کنند که داخل کادر متن یا جست‌وجو نباشی.')
+        );
+        var modal = openModal({ title: '⌨️ میان‌برهای صفحه‌کلید', body: wrapper });
+        modal.foot.appendChild(button('بستن', 'st-btn-ghost', closeModal));
+    }
+
+    /* ---------- خلاصهٔ یک‌خطی هر مطلب ---------- */
+    function deriveSummary(item) {
+        var known = S.summaries[item.id];
+        if (known) return known;
+        var content = item.querySelector('.accordion-content');
+        var text = content ? String(content.textContent || '').replace(/\s+/g, ' ').trim() : '';
+        if (!text) return '';
+        var match = text.match(/^(.{20,180}?[.!؟…])\s/);
+        return (match ? match[1] : text.slice(0, 160)).trim();
+    }
+
+    function paintSummaries() {
+        itemsOnPage().forEach(function (item) {
+            var header = item.querySelector('.accordion-header');
+            if (!header) return;
+            var summary = item.querySelector('.st-item-summary');
+            if (!summary) {
+                summary = el('p', 'st-item-summary');
+                if (header.nextSibling) header.parentNode.insertBefore(summary, header.nextSibling);
+                else header.parentNode.appendChild(summary);
+            }
+            summary.textContent = deriveSummary(item);
+        });
+    }
+
+    function loadSummaries() {
+        return safeCall(function () {
+            return api.site.content(PAGE);
+        }).then(function (data) {
+            var items = (data && data.items) || [];
+            items.forEach(function (row) {
+                if (row && row.summary) S.summaries[row.item_key] = row.summary;
+            });
+            paintSummaries();
+        });
     }
 
     /* ---------- هایلایت متن ---------- */
@@ -1273,14 +2048,17 @@
         if (!S.user) {
             S.read = Object.create(null);
             S.notes = [];
+            S.myRatings = Object.create(null);
             paintReadState();
             renderProgress();
+            paintRatings();
             return;
         }
         loadProgress().then(function () {
             paintReadState();
             renderProgress();
         });
+        loadMyRatings();
     }
 
     /* ---------- شروع ---------- */
@@ -1295,13 +2073,19 @@
         observe();
         initSelectionHelper();
         addRelated();
+        applyReadingPrefs();
+        ensureReadTools();
+        initShortcuts();
+        loadSummaries();
 
         loadSettings().then(function () {
             ensureToolbar();
             renderProgress();
         });
 
+        loadRatings();
         trackView();
+        initDwellTracking();
 
         if (typeof api.onUserChange === 'function') api.onUserChange(onUser);
         else onUser(api.user);

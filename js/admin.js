@@ -235,6 +235,7 @@
             window.history.replaceState(null, '', '#' + name);
         }
         if (name === 'study') loadStudy();
+        if (name === 'engage') renderEngage();
         if (name === 'views') loadViews();
     }
 
@@ -439,6 +440,9 @@
                 $('pageTitleInput').value = state.page.title || '';
                 $('pageDescInput').value = state.page.description || '';
                 $('pageStatusSelect').value = state.page.status || 'published';
+                if ($('pagePublishAt')) {
+                    $('pagePublishAt').value = state.page.publish_at ? toLocalInput(state.page.publish_at) : '';
+                }
                 $('pageViewLink').href = state.page.slug;
                 $('pageMetaInfo').textContent =
                     (page ? page.item_count : state.items.length) +
@@ -589,6 +593,7 @@
         $('itemTitle').value = item ? item.title : '';
         $('itemIcon').value = item ? item.icon || '' : '';
         $('itemSubtitle').value = item ? item.subtitle || '' : '';
+        if ($('itemSummary')) $('itemSummary').value = item ? item.summary || '' : '';
         $('itemStatus').value = item ? item.status : 'published';
         $('itemLevel').value = item && item.level ? String(item.level) : '3';
         $('itemBody').value = item ? item.body_html || '' : '';
@@ -601,8 +606,454 @@
             ? 'مطلب تازه به انتهای همین بخش اضافه می‌شود؛ بعد از ذخیره می‌توانی با ▲ ▼ جایش را عوض کنی.'
             : 'شناسهٔ این مطلب: ' + item.item_key + ' — تغییر متن بلافاصله در سایت دیده می‌شود.';
         $('itemLevelField').hidden = state.kind === 'accordion';
+        if ($('itemPublishAt')) $('itemPublishAt').value = item && item.publish_at ? toLocalInput(item.publish_at) : '';
+        resetMediaBox();
+        resetRevisionsBox();
+        state.draftKey = 'charcot-draft:' + (state.page ? state.page.slug : '') + ':' + (item ? item.item_key : 'new');
+        offerDraft(item);
         $('itemModal').hidden = false;
         $('itemTitle').focus();
+    }
+
+    /* ---------- زمان‌بندی انتشار ---------- */
+    function toLocalInput(value) {
+        var date = new Date(value);
+        if (isNaN(date.getTime())) return '';
+        var pad = function (n) {
+            return (n < 10 ? '0' : '') + n;
+        };
+        return (
+            date.getFullYear() +
+            '-' +
+            pad(date.getMonth() + 1) +
+            '-' +
+            pad(date.getDate()) +
+            'T' +
+            pad(date.getHours()) +
+            ':' +
+            pad(date.getMinutes())
+        );
+    }
+
+    function fromLocalInput(value) {
+        if (!value) return null;
+        var date = new Date(value);
+        return isNaN(date.getTime()) ? null : date.toISOString();
+    }
+
+    /* ---------- پیش‌نویس خودکار ---------- */
+    function draftData() {
+        return {
+            savedAt: Date.now(),
+            title: $('itemTitle').value,
+            subtitle: $('itemSubtitle').value,
+            body: $('itemBody').value,
+        };
+    }
+
+    function saveDraftSoon() {
+        if (!state.draftKey) return;
+        if (state.draftTimer) window.clearTimeout(state.draftTimer);
+        state.draftTimer = window.setTimeout(function () {
+            try {
+                localStorage.setItem(state.draftKey, JSON.stringify(draftData()));
+                var hint = $('itemDraftHint');
+                if (hint && hint.hidden) notify('itemNotice', '📝 پیش‌نویس به‌طور خودکار ذخیره شد.', 'info');
+            } catch (e) {
+                /* بی‌اهمیت */
+            }
+        }, 1200);
+    }
+
+    function clearDraft() {
+        if (!state.draftKey) return;
+        try {
+            localStorage.removeItem(state.draftKey);
+        } catch (e) {
+            /* بی‌اهمیت */
+        }
+        var hint = $('itemDraftHint');
+        if (hint) {
+            hint.hidden = true;
+            hint.textContent = '';
+        }
+    }
+
+    function offerDraft(item) {
+        var hint = $('itemDraftHint');
+        if (!hint) return;
+        hint.hidden = true;
+        hint.textContent = '';
+        var raw = null;
+        try {
+            raw = localStorage.getItem(state.draftKey);
+        } catch (e) {
+            raw = null;
+        }
+        if (!raw) return;
+        var draft = null;
+        try {
+            draft = JSON.parse(raw);
+        } catch (e) {
+            draft = null;
+        }
+        if (!draft || !draft.savedAt) return;
+        if (draft.body === ($('itemBody').value || '') && draft.title === ($('itemTitle').value || '')) return;
+        if (item && item.updated_at && new Date(draft.savedAt) <= new Date(item.updated_at)) return;
+
+        hint.hidden = false;
+        hint.textContent = '📝 پیش‌نویس ذخیره‌نشده از ' + faDate(new Date(draft.savedAt).toISOString()) + ' پیدا شد. ';
+        var restore = document.createElement('button');
+        restore.type = 'button';
+        restore.className = 'btn btn-ghost btn-xs';
+        restore.textContent = 'بازیابی پیش‌نویس';
+        restore.addEventListener('click', function () {
+            $('itemTitle').value = draft.title || '';
+            $('itemSubtitle').value = draft.subtitle || '';
+            $('itemBody').value = draft.body || '';
+            hint.hidden = true;
+            toast('پیش‌نویس بازیابی شد.', 'success');
+        });
+        var discard = document.createElement('button');
+        discard.type = 'button';
+        discard.className = 'btn btn-ghost btn-xs';
+        discard.textContent = 'دور انداختن';
+        discard.addEventListener('click', function () {
+            clearDraft();
+        });
+        hint.appendChild(restore);
+        hint.appendChild(discard);
+    }
+
+    /* ---------- رسانه: آپلود عکس و PDF ---------- */
+    function resetMediaBox() {
+        var box = $('itemMediaList');
+        if (!box) return;
+        box.hidden = true;
+        box.textContent = '';
+        if ($('itemFile')) $('itemFile').value = '';
+    }
+
+    function insertInBody(snippet) {
+        var area = $('itemBody');
+        if (!area || !snippet) return;
+        var start = area.selectionStart || area.value.length;
+        var end = area.selectionEnd || start;
+        var text = (start > 0 && area.value.charAt(start - 1) !== '\n' ? '\n' : '') + snippet + '\n';
+        area.value = area.value.slice(0, start) + text + area.value.slice(end);
+        area.focus();
+        area.selectionStart = area.selectionEnd = start + text.length;
+        saveDraftSoon();
+    }
+
+    function onUploadMedia(btn) {
+        var input = $('itemFile');
+        if (!input || !input.files || !input.files[0]) {
+            notify('itemNotice', 'اول یک فایل انتخاب کن.', 'error');
+            return;
+        }
+        var file = input.files[0];
+        busy(btn, true, 'در حال آپلود...');
+        notify('itemNotice', 'در حال آپلود «' + file.name + '» — تا ۱۰ مگابایت مجاز است.', 'info');
+        Promise.resolve()
+            .then(function () {
+                return api.admin.uploadMedia(file, { folder: state.page ? state.page.slug.replace('.html', '') : 'media' });
+            })
+            .then(function (media) {
+                insertInBody(api.admin.mediaSnippet(media));
+                notify('itemNotice', '✅ فایل آپلود و در متن درج شد.', 'success');
+                toast('فایل آپلود شد.', 'success');
+                input.value = '';
+            })
+            .catch(function (err) {
+                fail(err, 'itemNotice');
+            })
+            .then(function () {
+                busy(btn, false);
+            });
+    }
+
+    function onListMedia(btn) {
+        var box = $('itemMediaList');
+        if (!box) return;
+        box.hidden = false;
+        box.textContent = 'در حال خواندن فهرست فایل‌ها…';
+        busy(btn, true, '...');
+        api.admin
+            .listMedia(state.page ? state.page.slug.replace('.html', '') : '', 40)
+            .then(function (data) {
+                var files = (data && data.files) || [];
+                box.textContent = '';
+                if (!files.length) {
+                    box.textContent = 'هنوز فایلی برای این صفحه آپلود نشده است.';
+                    return;
+                }
+                files.forEach(function (file) {
+                    var row = document.createElement('div');
+                    row.className = 'media-row';
+                    if (String(file.type || '').indexOf('image/') === 0) {
+                        var thumb = document.createElement('img');
+                        thumb.src = file.url;
+                        thumb.alt = file.name;
+                        thumb.loading = 'lazy';
+                        row.appendChild(thumb);
+                    } else {
+                        row.appendChild(textNodeLike('span', '📄'));
+                    }
+                    row.appendChild(textNodeLike('span', file.name));
+                    var insert = document.createElement('button');
+                    insert.type = 'button';
+                    insert.className = 'btn btn-ghost btn-xs';
+                    insert.textContent = 'درج در متن';
+                    insert.addEventListener('click', function () {
+                        insertInBody(api.admin.mediaSnippet({ url: file.url, name: file.name, type: file.type }));
+                    });
+                    row.appendChild(insert);
+                    var remove = document.createElement('button');
+                    remove.type = 'button';
+                    remove.className = 'btn btn-ghost btn-xs';
+                    remove.textContent = '🗑';
+                    remove.addEventListener('click', function () {
+                        confirmDialog('فایل «' + file.name + '» حذف شود؟', 'حذف فایل').then(function (ok) {
+                            if (!ok) return;
+                            api.admin
+                                .deleteMedia([file.path])
+                                .then(function () {
+                                    toast('فایل حذف شد.', 'success');
+                                    onListMedia(btn);
+                                })
+                                .catch(function (err) {
+                                    fail(err, 'itemNotice');
+                                });
+                        });
+                    });
+                    row.appendChild(remove);
+                    box.appendChild(row);
+                });
+            })
+            .catch(function (err) {
+                box.textContent = '';
+                fail(err, 'itemNotice');
+            })
+            .then(function () {
+                busy(btn, false);
+            });
+    }
+
+    function textNodeLike(tag, value) {
+        var node = document.createElement(tag);
+        node.textContent = value;
+        return node;
+    }
+
+    /* ---------- تاریخچهٔ ویرایش ---------- */
+    function resetRevisionsBox() {
+        var box = $('itemRevisions');
+        if (!box) return;
+        box.hidden = true;
+        box.textContent = '';
+    }
+
+    function onShowRevisions(btn) {
+        var box = $('itemRevisions');
+        var id = $('itemId').value;
+        if (!box) return;
+        if (!id) {
+            notify('itemNotice', 'برای مطلب تازه هنوز نسخهٔ قبلی وجود ندارد.', 'info');
+            return;
+        }
+        box.hidden = false;
+        box.textContent = 'در حال خواندن تاریخچه…';
+        busy(btn, true, '...');
+        api.admin
+            .revisions(state.page.slug)
+            .then(function (rows) {
+                box.textContent = '';
+                if (!rows.length) {
+                    box.textContent = 'هنوز نسخهٔ قبلی برای مطلب‌های این صفحه ثبت نشده است.';
+                    return;
+                }
+                rows.forEach(function (row) {
+                    var snap = row.snapshot || {};
+                    var line = document.createElement('div');
+                    line.className = 'revision-row';
+                    line.appendChild(
+                        textNodeLike(
+                            'span',
+                            '🕘 ' + faDate(row.created_at) + (row.actor_label ? ' — ' + row.actor_label : '')
+                        )
+                    );
+                    line.appendChild(textNodeLike('strong', snap.title || snap.item_key || ''));
+                    var restore = document.createElement('button');
+                    restore.type = 'button';
+                    restore.className = 'btn btn-ghost btn-xs';
+                    restore.textContent = 'بازگردانی';
+                    restore.addEventListener('click', function () {
+                        confirmDialog(
+                            'متن فعلی با نسخهٔ ' + faDate(row.created_at) + ' جایگزین شود؟',
+                            'بازگردانی نسخه'
+                        ).then(function (ok) {
+                            if (!ok) return;
+                            api.admin
+                                .restoreRevision(row.id)
+                                .then(function (data) {
+                                    toast((data && data.message) || 'بازگردانی شد.', 'success');
+                                    closeItemModal();
+                                    return loadPage(state.page.slug);
+                                })
+                                .catch(function (err) {
+                                    fail(err, 'itemNotice');
+                                });
+                        });
+                    });
+                    line.appendChild(restore);
+                    box.appendChild(line);
+                });
+            })
+            .catch(function (err) {
+                box.textContent = '';
+                fail(err, 'itemNotice');
+            })
+            .then(function () {
+                busy(btn, false);
+            });
+    }
+
+    /* ---------- افزودن گروهی از متن آماده ---------- */
+    function parseBulkText(text, level, status) {
+        var lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
+        var items = [];
+        var current = null;
+        var buffer = [];
+
+        function flush() {
+            if (!current) return;
+            var bodyLines = buffer.slice();
+            while (bodyLines.length && !bodyLines[bodyLines.length - 1].trim()) bodyLines.pop();
+            var html = [];
+            var inList = false;
+            bodyLines.forEach(function (line) {
+                var trimmed = line.trim();
+                if (!trimmed) {
+                    if (inList) {
+                        html.push('</ul>');
+                        inList = false;
+                    }
+                    return;
+                }
+                if (/^[-*•]\s+/.test(trimmed)) {
+                    if (!inList) {
+                        html.push('<ul>');
+                        inList = true;
+                    }
+                    html.push('    <li>' + esc(trimmed.replace(/^[-*•]\s+/, '')) + '</li>');
+                    return;
+                }
+                if (inList) {
+                    html.push('</ul>');
+                    inList = false;
+                }
+                html.push('<p>' + esc(trimmed) + '</p>');
+            });
+            if (inList) html.push('</ul>');
+            items.push({
+                title: current,
+                body_html: html.join('\n'),
+                level: level,
+                status: status,
+            });
+            current = null;
+            buffer = [];
+        }
+
+        lines.forEach(function (line) {
+            var match = line.match(/^\s*#{2,4}\s+(.+)$/);
+            if (match) {
+                flush();
+                current = match[1].trim();
+                return;
+            }
+            if (current) buffer.push(line);
+        });
+        flush();
+        return items;
+    }
+
+    function openBulkModal() {
+        if (!state.page) {
+            toast('اول یک صفحه انتخاب کن.', 'info');
+            return;
+        }
+        $('bulkText').value = '';
+        $('bulkPreview').hidden = true;
+        $('bulkPreview').textContent = '';
+        notify('bulkNotice', '');
+        $('bulkModal').hidden = false;
+        $('bulkText').focus();
+    }
+
+    function closeBulkModal() {
+        $('bulkModal').hidden = true;
+    }
+
+    function previewBulk() {
+        var items = parseBulkText($('bulkText').value, Number($('bulkLevel').value), $('bulkStatus').value);
+        var box = $('bulkPreview');
+        box.hidden = false;
+        box.textContent = '';
+        if (!items.length) {
+            notify('bulkNotice', 'هیچ تیتری پیدا نشد. هر تیتر باید با ## شروع شود.', 'error');
+            return;
+        }
+        notify('bulkNotice', items.length + ' مطلب پیدا شد؛ می‌توانی اضافه کنی.', 'success');
+        items.forEach(function (item) {
+            var row = document.createElement('div');
+            row.className = 'revision-row';
+            row.appendChild(textNodeLike('strong', item.title));
+            row.appendChild(textNodeLike('span', item.body_html.replace(/<[^>]+>/g, ' ').slice(0, 90)));
+            box.appendChild(row);
+        });
+    }
+
+    function saveBulk(btn) {
+        var items = parseBulkText($('bulkText').value, Number($('bulkLevel').value), $('bulkStatus').value);
+        if (!items.length) {
+            notify('bulkNotice', 'هیچ تیتری پیدا نشد.', 'error');
+            return;
+        }
+        busy(btn, true, 'در حال افزودن…');
+        notify('bulkNotice', '');
+        var chain = Promise.resolve();
+        var done = 0;
+        items.forEach(function (item) {
+            chain = chain.then(function () {
+                return api.admin
+                    .createItem({
+                        page_slug: state.page.slug,
+                        title: item.title,
+                        level: item.level,
+                        status: item.status,
+                        body_html: item.body_html,
+                    })
+                    .then(function () {
+                        done += 1;
+                        notify('bulkNotice', 'افزوده شد: ' + done + ' از ' + items.length, 'info');
+                    });
+            });
+        });
+        chain
+            .then(function () {
+                notify('bulkNotice', '✅ ' + done + ' مطلب اضافه شد.', 'success');
+                toast(done + ' مطلب اضافه شد.', 'success');
+                closeBulkModal();
+                return loadPage(state.page.slug);
+            })
+            .catch(function (err) {
+                fail(err, 'bulkNotice');
+            })
+            .then(function () {
+                busy(btn, false);
+            });
     }
 
     function closeItemModal() {
@@ -732,9 +1183,11 @@
             title: title,
             icon: $('itemIcon').value.trim(),
             subtitle: $('itemSubtitle').value.trim(),
+            summary: $('itemSummary') ? $('itemSummary').value.trim() : '',
             status: $('itemStatus').value,
             level: Number($('itemLevel').value),
             body_html: $('itemBody').value,
+            publish_at: fromLocalInput($('itemPublishAt') ? $('itemPublishAt').value : ''),
         };
         var btn = $('itemSaveBtn');
         busy(btn, true, 'در حال ذخیره...');
@@ -742,6 +1195,7 @@
         action
             .then(function () {
                 toast(id ? 'مطلب ذخیره شد.' : 'مطلب تازه اضافه شد.', 'success');
+                clearDraft();
                 closeItemModal();
                 return loadPages();
             })
@@ -1798,6 +2252,15 @@
             });
     }
 
+    function formatDuration(seconds) {
+        var value = Number(seconds) || 0;
+        if (value <= 0) return '—';
+        if (value < 60) return faNum(value) + ' ثانیه';
+        var minutes = Math.round(value / 60);
+        if (minutes < 60) return faNum(minutes) + ' دقیقه';
+        return faNum(Math.round(minutes / 6) / 10) + ' ساعت';
+    }
+
     function loadViews() {
         var s = studyApi();
         if (!s) {
@@ -1834,6 +2297,8 @@
                                     esc(pageLabel(row.path)) +
                                     '</td><td>' +
                                     faNum(row.hits) +
+                                    '</td><td>' +
+                                    formatDuration(row.avgSeconds) +
                                     '</td></tr>'
                                 );
                             })
@@ -1862,9 +2327,302 @@
                         })
                         .join('');
                 }
+            if (api.engage && api.engage.admin && typeof api.engage.admin.quizStats === 'function') {
+                    api.engage.admin
+                        .quizStats()
+                        .then(function (rows) {
+                            var body = $('viewsQuizBody');
+                            var wrap = $('viewsQuizWrap');
+                            var empty = $('viewsQuizEmpty');
+                            if (!body) return;
+                            body.innerHTML = '';
+                            if (!rows.length) {
+                                showEl(wrap, false);
+                                showEl(empty, true);
+                                return;
+                            }
+                            showEl(empty, false);
+                            showEl(wrap, true);
+                            rows.forEach(function (row) {
+                                var tr = document.createElement('tr');
+                                tr.innerHTML =
+                                    '<td>' +
+                                    esc(pageLabel(row.page_slug)) +
+                                    '</td><td>' +
+                                    faNum(row.attempts) +
+                                    '</td><td>' +
+                                    faNum(row.correct) +
+                                    '</td><td class="' +
+                                    (row.percent >= 70 ? 'is-ok-cell' : row.percent < 50 ? 'is-bad-cell' : '') +
+                                    '">' +
+                                    faNum(row.percent) +
+                                    '٪</td>';
+                                body.appendChild(tr);
+                            });
+                        })
+                        .catch(function () {
+                            /* بی‌اهمیت */
+                        });
+                }
             })
             .catch(function (error) {
                 fail(error, 'viewsNotice');
+            });
+    }
+
+    /* ----------------------------------------------------------
+       ۱۶) تعامل کاربران: گزارش‌ها، پرسش‌ها، امتیازها
+       ---------------------------------------------------------- */
+    var ENGAGE_KINDS = {
+        error: '❌ خطای علمی',
+        typo: '✏️ غلط تایپی',
+        suggestion: '💡 پیشنهاد',
+        other: '📮 دیگر',
+    };
+    var REPORT_STATUS = { new: 'تازه', seen: 'دیده‌شده', done: 'انجام‌شده', rejected: 'ردشده' };
+
+    function renderEngage() {
+        notify('engageNotice', '');
+        if (!api || !api.engage) {
+            notify('engageNotice', 'بستهٔ تعامل کاربران فعال نیست. ابتدا فایل supabase/schema-engage.sql را در Supabase اجرا کن.', 'error');
+            return;
+        }
+        loadReports();
+        loadQuestions();
+        loadRatingSummary();
+    }
+
+    function loadReports() {
+        var filter = $('engageReportFilter') ? $('engageReportFilter').value : '';
+        api.engage.admin
+            .reports(filter || null)
+            .then(function (rows) {
+                var body = $('reportBody');
+                var wrap = $('reportWrap');
+                var empty = $('reportEmpty');
+                if (!body) return;
+                body.innerHTML = '';
+                if (!rows.length) {
+                    showEl(wrap, false);
+                    showEl(empty, true);
+                    return;
+                }
+                showEl(empty, false);
+                showEl(wrap, true);
+                rows.forEach(function (row) {
+                    var tr = document.createElement('tr');
+                    tr.innerHTML =
+                        '<td>' +
+                        esc(faDate(row.created_at)) +
+                        '</td><td>' +
+                        esc(short(row.item_title || row.item_key || row.page_slug, 40)) +
+                        '</td><td>' +
+                        esc(ENGAGE_KINDS[row.kind] || row.kind) +
+                        '</td><td>' +
+                        esc(short(row.message, 120)) +
+                        '</td><td>' +
+                        esc(row.contact || '—') +
+                        '</td><td>' +
+                        '<span class="badge ' +
+                        (row.status === 'new' ? 'badge-active' : 'badge-disabled') +
+                        '">' +
+                        esc(REPORT_STATUS[row.status] || row.status) +
+                        '</span>' +
+                        '</td>';
+                    var actions = document.createElement('td');
+                    [
+                        ['👁 دیده شد', 'seen'],
+                        ['✅ انجام شد', 'done'],
+                        ['🚫 رد', 'rejected'],
+                    ].forEach(function (pair) {
+                        actions.appendChild(
+                            actionBtn(pair[0], function () {
+                                api.engage.admin
+                                    .setReportStatus(row.id, pair[1], '')
+                                    .then(function (data) {
+                                        toast((data && data.message) || 'ذخیره شد.', 'success');
+                                        loadReports();
+                                    })
+                                    .catch(function (error) {
+                                        fail(error, 'engageNotice');
+                                    });
+                            })
+                        );
+                    });
+                    actions.appendChild(
+                        actionBtn('🔗 مطلب', function () {
+                            window.open(row.page_slug + '#' + row.item_key, '_blank');
+                        })
+                    );
+                    actions.appendChild(
+                        actionBtn('🗑', function () {
+                            confirmDialog('این گزارش حذف شود؟', 'حذف گزارش').then(function (ok) {
+                                if (!ok) return;
+                                api.engage.admin
+                                    .deleteReport(row.id)
+                                    .then(function () {
+                                        toast('گزارش حذف شد.', 'success');
+                                        loadReports();
+                                    })
+                                    .catch(function (error) {
+                                        fail(error, 'engageNotice');
+                                    });
+                            });
+                        })
+                    );
+                    tr.appendChild(actions);
+                    body.appendChild(tr);
+                });
+            })
+            .catch(function (error) {
+                fail(error, 'engageNotice');
+            });
+    }
+
+    function loadQuestions() {
+        var filter = $('engageQnaFilter') ? $('engageQnaFilter').value : '';
+        api.engage.admin
+            .questions(filter || null)
+            .then(function (rows) {
+                var box = $('qnaList');
+                var empty = $('qnaEmpty');
+                if (!box) return;
+                box.textContent = '';
+                if (!rows.length) {
+                    showEl(empty, true);
+                    return;
+                }
+                showEl(empty, false);
+                rows.forEach(function (row) {
+                    var item = document.createElement('div');
+                    item.className = 'revision-row';
+                    item.style.flexDirection = 'column';
+                    item.style.alignItems = 'stretch';
+
+                    var head = textNode('div', 'st-qna-head');
+                    head.appendChild(
+                        textNode('strong', null, (row.author_label || 'کاربر') + ' — ' + (row.page_slug || ''))
+                    );
+                    head.appendChild(textNode('span', null, faDate(row.created_at)));
+                    if (row.status === 'approved') {
+                        head.appendChild(textNode('span', null, '✅ تأییدشده'));
+                    } else if (row.status === 'rejected') {
+                        head.appendChild(textNode('span', null, '🚫 ردشده'));
+                    } else {
+                        head.appendChild(textNode('span', null, '⏳ در انتظار'));
+                    }
+                    item.appendChild(head);
+
+                    item.appendChild(textNode('p', null, row.question));
+
+                    var area = document.createElement('textarea');
+                    area.rows = 3;
+                    area.value = row.answer || '';
+                    area.placeholder = 'پاسخ خود را بنویس…';
+                    area.style.width = '100%';
+                    area.style.marginTop = '8px';
+                    area.style.padding = '9px 11px';
+                    area.style.fontFamily = 'inherit';
+                    area.style.fontSize = '0.9rem';
+                    area.style.color = 'var(--text-main)';
+                    area.style.background = 'var(--inset-bg)';
+                    area.style.border = '1px solid var(--border-color)';
+                    area.style.borderRadius = 'var(--radius-md)';
+                    item.appendChild(area);
+
+                    var actions = document.createElement('div');
+                    actions.className = 'form-actions';
+                    actions.appendChild(
+                        actionBtn('📨 ثبت و تأیید', function () {
+                            api.engage.admin
+                                .answerQuestion(row.id, area.value, true)
+                                .then(function (data) {
+                                    toast((data && data.message) || 'منتشر شد.', 'success');
+                                    loadQuestions();
+                                })
+                                .catch(function (error) {
+                                    fail(error, 'engageNotice');
+                                });
+                        })
+                    );
+                    actions.appendChild(
+                        actionBtn('🚫 رد پرسش', function () {
+                            api.engage.admin
+                                .answerQuestion(row.id, area.value, false)
+                                .then(function () {
+                                    toast('پرسش رد شد.', 'info');
+                                    loadQuestions();
+                                })
+                                .catch(function (error) {
+                                    fail(error, 'engageNotice');
+                                });
+                        })
+                    );
+                    actions.appendChild(
+                        actionBtn('🔗 مطلب', function () {
+                            window.open(row.page_slug + '#' + row.item_key, '_blank');
+                        })
+                    );
+                    actions.appendChild(
+                        actionBtn('🗑 حذف', function () {
+                            confirmDialog('این پرسش حذف شود؟', 'حذف پرسش').then(function (ok) {
+                                if (!ok) return;
+                                api.engage.admin
+                                    .deleteQuestion(row.id)
+                                    .then(function () {
+                                        toast('پرسش حذف شد.', 'success');
+                                        loadQuestions();
+                                    })
+                                    .catch(function (error) {
+                                        fail(error, 'engageNotice');
+                                    });
+                            });
+                        })
+                    );
+                    item.appendChild(actions);
+                    box.appendChild(item);
+                });
+            })
+            .catch(function (error) {
+                fail(error, 'engageNotice');
+            });
+    }
+
+    function loadRatingSummary() {
+        api.engage.admin
+            .ratings()
+            .then(function (rows) {
+                var body = $('ratingBody');
+                var wrap = $('ratingWrap');
+                var empty = $('ratingEmpty');
+                if (!body) return;
+                body.innerHTML = '';
+                if (!rows.length) {
+                    showEl(wrap, false);
+                    showEl(empty, true);
+                    return;
+                }
+                showEl(empty, false);
+                showEl(wrap, true);
+                rows.forEach(function (row) {
+                    var tr = document.createElement('tr');
+                    tr.innerHTML =
+                        '<td>' +
+                        esc(pageLabel(row.page_slug)) +
+                        '</td><td>' +
+                        esc(short(row.title, 60)) +
+                        '</td><td class="' +
+                        (row.average >= 4 ? 'is-ok-cell' : row.average < 3 ? 'is-bad-cell' : '') +
+                        '">' +
+                        faNum(row.average) +
+                        ' از ۵</td><td>' +
+                        faNum(row.votes) +
+                        '</td>';
+                    body.appendChild(tr);
+                });
+            })
+            .catch(function (error) {
+                fail(error, 'engageNotice');
             });
     }
 
@@ -1932,6 +2690,52 @@
         if (studyModalClose) studyModalClose.addEventListener('click', closeEditor);
         var studyModalCancel = $('studyModalCancel');
         if (studyModalCancel) studyModalCancel.addEventListener('click', closeEditor);
+
+        /* ---------- محتوای غنی: رسانه، تاریخچه، پیش‌نویس، ورود گروهی ---------- */
+        var itemUploadBtn = $('itemUploadBtn');
+        if (itemUploadBtn) {
+            itemUploadBtn.addEventListener('click', function () {
+                onUploadMedia(this);
+            });
+        }
+        var itemMediaBtn = $('itemMediaBtn');
+        if (itemMediaBtn) {
+            itemMediaBtn.addEventListener('click', function () {
+                onListMedia(this);
+            });
+        }
+        var itemRevisionsBtn = $('itemRevisionsBtn');
+        if (itemRevisionsBtn) {
+            itemRevisionsBtn.addEventListener('click', function () {
+                onShowRevisions(this);
+            });
+        }
+        var bulkImportBtn = $('bulkImportBtn');
+        if (bulkImportBtn) bulkImportBtn.addEventListener('click', openBulkModal);
+        var bulkCloseBtn = $('bulkCloseBtn');
+        if (bulkCloseBtn) bulkCloseBtn.addEventListener('click', closeBulkModal);
+        var bulkCancelBtn = $('bulkCancelBtn');
+        if (bulkCancelBtn) bulkCancelBtn.addEventListener('click', closeBulkModal);
+        var bulkPreviewBtn = $('bulkPreviewBtn');
+        if (bulkPreviewBtn) bulkPreviewBtn.addEventListener('click', previewBulk);
+        var bulkSaveBtn = $('bulkSaveBtn');
+        if (bulkSaveBtn) {
+            bulkSaveBtn.addEventListener('click', function () {
+                saveBulk(this);
+            });
+        }
+        ['itemTitle', 'itemSubtitle', 'itemSummary', 'itemBody'].forEach(function (id) {
+            var input = $(id);
+            if (input) input.addEventListener('input', saveDraftSoon);
+        });
+
+        /* ---------- تعامل کاربران ---------- */
+        var engageReloadBtn = $('engageReloadBtn');
+        if (engageReloadBtn) engageReloadBtn.addEventListener('click', renderEngage);
+        var reportFilter = $('engageReportFilter');
+        if (reportFilter) reportFilter.addEventListener('change', loadReports);
+        var qnaFilter = $('engageQnaFilter');
+        if (qnaFilter) qnaFilter.addEventListener('change', loadQuestions);
         $('pageForm').addEventListener('submit', function (event) {
             event.preventDefault();
             var btn = $('pageSaveBtn');
@@ -1941,6 +2745,7 @@
                     title: $('pageTitleInput').value.trim(),
                     description: $('pageDescInput').value.trim(),
                     status: $('pageStatusSelect').value,
+                    publish_at: fromLocalInput($('pagePublishAt') ? $('pagePublishAt').value : ''),
                 })
                 .then(function () {
                     toast('مشخصات صفحه ذخیره شد.', 'success');

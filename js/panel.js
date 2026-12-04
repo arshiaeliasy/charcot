@@ -13,7 +13,7 @@
     /* ----------------------------------------------------------
        ۰) ثابتهای عمومی
        ---------------------------------------------------------- */
-    var VIEWS = ['overview', 'progress', 'quiz', 'cards', 'notes', 'profile', 'password', 'bookmarks', 'security'];
+    var VIEWS = ['overview', 'progress', 'review', 'quiz', 'cards', 'notes', 'profile', 'password', 'bookmarks', 'security'];
     var DEFAULT_VIEW = 'overview';
     var USERNAME_RE = /^[A-Za-z0-9._-]{3,30}$/;
     var PHONE_RE = /^09[0-9]{9}$/;
@@ -243,6 +243,7 @@
 
         if (view === 'overview') renderOverview();
         if (view === 'progress') renderProgress();
+        if (view === 'review') renderReview();
         if (view === 'quiz') renderQuiz();
         if (view === 'cards') renderCards();
         if (view === 'notes') renderNotes();
@@ -1638,6 +1639,587 @@
         return item;
     }
 
+    /* ----------------------------------------------------------
+       ۱۴) مرور امروز: بانک اشتباه‌ها، مرور مطالب، تقویم، نقاط ضعف، آزمون
+       ---------------------------------------------------------- */
+    var reviewState = { cards: [], content: [], mistakes: [], queue: [], index: 0, exam: null, timer: null };
+
+    var EXAM_PAGES = [
+        ['pathophysiology.html', 'فیزیوپاتولوژی'],
+        ['basic-sciences.html', 'علوم پایه'],
+        ['pre-internship.html', 'پره‌انترنی'],
+        ['externship.html', 'استاجری'],
+        ['internship.html', 'اینترنی'],
+        ['clinical-cases.html', 'کیس‌های بالینی'],
+        ['clinical-notes.html', 'یادداشت‌های بالینی'],
+        ['case-stroke.html', 'کیس سکتهٔ مغزی'],
+        ['case-acs.html', 'کیس سندرم کرونری'],
+        ['case-sepsis.html', 'کیس سپسیس']
+    ];
+
+    function renderReview() {
+        var s = studyApi();
+        blockError('reviewError', null);
+        var session = $('rvSession');
+        if (session) session.textContent = '';
+        clearExam();
+        if (!s || !s.review) {
+            blockError('reviewError', { message: 'بستهٔ مرور هوشمند فعال نیست. ابتدا فایل supabase/schema-review.sql را در Supabase اجرا کن.' });
+            return;
+        }
+        fillExamPages();
+        loadReviewData();
+        renderCalendar();
+        renderWeakPages();
+    }
+
+    function fillExamPages() {
+        var select = $('rvExamPages');
+        if (!select || select.dataset.ready) return;
+        select.innerHTML =
+            '<option value="">همهٔ بخش‌ها</option>' +
+            EXAM_PAGES.map(function (pair) {
+                return '<option value="' + pair[0] + '">' + pair[1] + '</option>';
+            }).join('');
+        select.dataset.ready = '1';
+    }
+
+    function clearExam() {
+        if (reviewState.timer) {
+            window.clearInterval(reviewState.timer);
+            reviewState.timer = null;
+        }
+        reviewState.exam = null;
+        var area = $('rvExamArea');
+        if (area) area.textContent = '';
+    }
+
+    function loadReviewData() {
+        var s = studyApi();
+        if (!s || !s.review) return;
+        s.cards
+            .deck()
+            .then(function (deck) {
+                reviewState.cards = deck.filter(function (card) {
+                    return card.due;
+                });
+                setText($('rvCards'), toFa(reviewState.cards.length));
+            })
+            .catch(function () {});
+        s.review
+            .dueContent(100)
+            .then(function (rows) {
+                reviewState.content = rows;
+                setText($('rvContent'), toFa(rows.length));
+            })
+            .catch(function () {});
+        s.review
+            .mistakes(100)
+            .then(function (rows) {
+                reviewState.mistakes = rows;
+                setText($('rvMistakes'), toFa(rows.length));
+            })
+            .catch(function () {});
+    }
+
+    /* ---------- مرور ترکیبی ---------- */
+    function startMixedReview() {
+        var queue = [];
+        reviewState.cards.forEach(function (card) {
+            queue.push({ kind: 'card', data: card });
+        });
+        reviewState.content.forEach(function (row) {
+            queue.push({ kind: 'content', data: row });
+        });
+        reviewState.mistakes.forEach(function (row) {
+            queue.push({ kind: 'quiz', data: row });
+        });
+        if (!queue.length) {
+            toast('امروز چیزی برای مرور نداری. چند مطلب بخوان یا آزمون بده تا این بخش پر شود.', 'info');
+            return;
+        }
+        reviewState.queue = queue;
+        reviewState.index = 0;
+        clearExam();
+        renderMixedStep();
+    }
+
+    function renderMixedStep() {
+        var box = $('rvSession');
+        if (!box) return;
+        box.textContent = '';
+        var queue = reviewState.queue;
+        if (reviewState.index >= queue.length) {
+            var done = noteBox('🎉 مرور امروز تمام شد. فردا سر بزن تا موارد بعدی برگردند.');
+            box.appendChild(done);
+            loadReviewData();
+            renderCalendar();
+            return;
+        }
+        var item = queue[reviewState.index];
+        var meta = textNode('div', 'st-quiz-meta');
+        meta.appendChild(textNode('span', null, 'مورد ' + toFa(reviewState.index + 1) + ' از ' + toFa(queue.length)));
+        meta.appendChild(
+            textNode(
+                'span',
+                null,
+                item.kind === 'card' ? '🃏 فلش‌کارت' : item.kind === 'content' ? '📖 مرور مطلب' : '❌ سؤال اشتباه'
+            )
+        );
+        box.appendChild(meta);
+
+        if (item.kind === 'content') {
+            var row = item.data;
+            box.appendChild(textNode('p', 'st-quiz-stem', row.title || row.item_key));
+            var link = document.createElement('a');
+            link.className = 'st-chip';
+            link.href = row.page_slug + '#' + row.item_key;
+            link.textContent = '↗ خواندن دوباره در سایت';
+            box.appendChild(link);
+            box.appendChild(
+                textNode('p', 'st-hint', 'مطلب را در سایت باز کن و بخوان؛ بعد بگو چقدر یادت بود.')
+            );
+            box.appendChild(
+                gradeRow(function (grade) {
+                    studyApi()
+                        .review.saveContent(row.page_slug, row.item_key, grade)
+                        .then(function () {
+                            reviewState.index += 1;
+                            renderMixedStep();
+                        })
+                        .catch(function (error) {
+                            toast((error && error.message) || 'ثبت مرور ممکن نشد.', 'error');
+                        });
+                }, true)
+            );
+            return;
+        }
+
+        if (item.kind === 'card') {
+            var card = item.data;
+            var flash = textNode('div', 'st-flash', card.front);
+            flash.tabIndex = 0;
+            flash.setAttribute('role', 'button');
+            box.appendChild(flash);
+            var hint = textNode('div', 'st-flash-hint', 'برای دیدن پاسخ، روی کارت بزن.');
+            box.appendChild(hint);
+            var grades = gradeRow(function (grade) {
+                studyApi()
+                    .cards.review(card.id, grade)
+                    .then(function () {
+                        reviewState.index += 1;
+                        renderMixedStep();
+                    })
+                    .catch(function (error) {
+                        toast((error && error.message) || 'ثبت مرور ممکن نشد.', 'error');
+                    });
+            });
+            grades.hidden = true;
+            var flip = function () {
+                flash.classList.add('is-back');
+                flash.textContent = card.back || '(پاسخی ثبت نشده)';
+                hint.textContent = card.hint ? '💡 ' + card.hint : 'چقدر خوب یادت بود؟';
+                grades.hidden = false;
+                showBtn.hidden = true;
+            };
+            var showBtn = textNode('button', 'st-btn-solid', 'نمایش پاسخ');
+            showBtn.type = 'button';
+            showBtn.addEventListener('click', flip);
+            flash.addEventListener('click', flip);
+            box.appendChild(showBtn);
+            box.appendChild(grades);
+            return;
+        }
+
+        // سؤال اشتباه
+        var question = item.data;
+        box.appendChild(textNode('p', 'st-quiz-stem', question.stem));
+        var options = textNode('div', 'st-options');
+        var feedback = textNode('div');
+        (question.options || []).forEach(function (option, index) {
+            var btn = textNode('button', 'st-option');
+            btn.type = 'button';
+            btn.appendChild(textNode('span', 'st-option-num', toFa(index + 1)));
+            btn.appendChild(textNode('span', null, option));
+            btn.addEventListener('click', function () {
+                options.querySelectorAll('.st-option').forEach(function (other) {
+                    other.classList.add('is-disabled');
+                    other.disabled = true;
+                });
+                studyApi()
+                    .quiz.submit(question.id, index)
+                    .then(function (result) {
+                        options.querySelectorAll('.st-option').forEach(function (other, i) {
+                            if (i === result.answer_index) other.classList.add('is-correct');
+                            else if (i === index && !result.correct) other.classList.add('is-wrong');
+                        });
+                        var report = textNode('div', 'st-feedback ' + (result.correct ? 'is-ok' : 'is-bad'));
+                        report.appendChild(
+                            textNode(
+                                'strong',
+                                null,
+                                result.correct ? '✅ این بار درست بود!' : '❌ پاسخ درست گزینهٔ ' + toFa(result.answer_index + 1)
+                            )
+                        );
+                        if (result.explanation) report.appendChild(textNode('span', null, result.explanation));
+                        feedback.textContent = '';
+                        feedback.appendChild(report);
+                        var next = textNode('button', 'st-btn-solid', 'مورد بعدی ←');
+                        next.type = 'button';
+                        next.addEventListener('click', function () {
+                            reviewState.index += 1;
+                            renderMixedStep();
+                        });
+                        feedback.appendChild(next);
+                        loadReviewData();
+                    })
+                    .catch(function (error) {
+                        toast((error && error.message) || 'ثبت پاسخ ممکن نشد.', 'error');
+                    });
+            });
+            options.appendChild(btn);
+        });
+        box.appendChild(options);
+        box.appendChild(feedback);
+    }
+
+    function gradeRow(onGrade, withForgot) {
+        var row = textNode('div', 'st-grades');
+        var grades = withForgot
+            ? [
+                  ['again', '❌ فراموش کردم'],
+                  ['good', '🙂 یادم بود'],
+                  ['easy', '🚀 خیلی راحت']
+              ]
+            : [
+                  ['again', '❌ فراموش کردم'],
+                  ['good', '🙂 یادم بود'],
+                  ['easy', '🚀 خیلی راحت']
+              ];
+        grades.forEach(function (pair) {
+            var btn = textNode('button', 'st-chip', pair[1]);
+            btn.type = 'button';
+            btn.setAttribute('data-grade', pair[0]);
+            btn.addEventListener('click', function () {
+                row.querySelectorAll('.st-chip').forEach(function (other) {
+                    other.disabled = true;
+                });
+                onGrade(pair[0]);
+            });
+            row.appendChild(btn);
+        });
+        return row;
+    }
+
+    /* ---------- آزمون زمان‌دار ---------- */
+    function startTimedExam() {
+        var s = studyApi();
+        if (!s || !s.review) return;
+        var count = Number($('rvExamCount').value) || 20;
+        var minutes = Number($('rvExamMinutes').value) || 10;
+        var page = $('rvExamPages').value || '';
+        blockError('reviewError', null);
+        s.review
+            .randomQuiz(count, page ? [page] : null)
+            .then(function (questions) {
+                if (!questions.length) {
+                    toast('هنوز سؤالی برای آزمون ثبت نشده است.', 'info');
+                    return;
+                }
+                reviewState.exam = {
+                    questions: questions,
+                    answers: {},
+                    index: 0,
+                    endsAt: Date.now() + minutes * 60000,
+                    minutes: minutes,
+                    finished: false,
+                };
+                tickExamTimer();
+                renderExamQuestion();
+            })
+            .catch(function (error) {
+                blockError('reviewError', error);
+            });
+    }
+
+    function tickExamTimer() {
+        var exam = reviewState.exam;
+        if (!exam || exam.finished) return;
+        var area = $('rvExamArea');
+        if (!area) return;
+        var left = Math.max(0, exam.endsAt - Date.now());
+        var mm = Math.floor(left / 60000);
+        var ss = Math.floor((left % 60000) / 1000);
+        var timer = $('rvExamTimer');
+        if (timer) {
+            timer.textContent = '⏱️ ' + toFa(mm) + ':' + (ss < 10 ? '۰' : '') + toFa(ss);
+            timer.classList.toggle('is-low', left <= 60000);
+        }
+        if (left <= 0) {
+            finishExam(true);
+            return;
+        }
+        if (!reviewState.timer) reviewState.timer = window.setInterval(tickExamTimer, 1000);
+    }
+
+    function renderExamQuestion() {
+        var exam = reviewState.exam;
+        var area = $('rvExamArea');
+        if (!exam || !area) return;
+        area.textContent = '';
+        if (reviewState.timer) {
+            window.clearInterval(reviewState.timer);
+            reviewState.timer = null;
+        }
+        if (exam.index < 0) exam.index = 0;
+        if (exam.index >= exam.questions.length) {
+            finishExam(false);
+            return;
+        }
+        var question = exam.questions[exam.index];
+
+        var head = textNode('div', 'rv-exam-head');
+        head.appendChild(
+            textNode('span', null, 'سؤال ' + toFa(exam.index + 1) + ' از ' + toFa(exam.questions.length))
+        );
+        var timer = textNode('span', 'rv-timer', '');
+        timer.id = 'rvExamTimer';
+        head.appendChild(timer);
+        area.appendChild(head);
+
+        area.appendChild(textNode('p', 'st-quiz-stem', question.stem));
+
+        var options = textNode('div', 'st-options');
+        (question.options || []).forEach(function (option, index) {
+            var btn = textNode('button', 'st-option');
+            btn.type = 'button';
+            if (exam.answers[question.id] === index) btn.classList.add('is-selected');
+            btn.appendChild(textNode('span', 'st-option-num', toFa(index + 1)));
+            btn.appendChild(textNode('span', null, option));
+            btn.addEventListener('click', function () {
+                exam.answers[question.id] = index;
+                renderExamQuestion();
+            });
+            options.appendChild(btn);
+        });
+        area.appendChild(options);
+
+        var nav = textNode('div', 'form-actions');
+        var prev = textNode('button', 'btn btn-ghost', '→ سؤال قبلی');
+        prev.type = 'button';
+        prev.disabled = exam.index === 0;
+        prev.addEventListener('click', function () {
+            exam.index -= 1;
+            renderExamQuestion();
+        });
+        nav.appendChild(prev);
+
+        var answered = Object.keys(exam.answers).length;
+        if (exam.index < exam.questions.length - 1) {
+            var next = textNode('button', 'btn btn-primary', 'سؤال بعدی ←');
+            next.type = 'button';
+            next.addEventListener('click', function () {
+                exam.index += 1;
+                renderExamQuestion();
+            });
+            nav.appendChild(next);
+        }
+        var finish = textNode('button', 'btn btn-ghost', '🏁 پایان آزمون (' + toFa(answered) + ' پاسخ)');
+        finish.type = 'button';
+        finish.addEventListener('click', function () {
+            finishExam(false);
+        });
+        nav.appendChild(finish);
+        area.appendChild(nav);
+
+        tickExamTimer();
+    }
+
+    function finishExam(auto) {
+        var exam = reviewState.exam;
+        var area = $('rvExamArea');
+        if (!exam || !area) return;
+        exam.finished = true;
+        if (reviewState.timer) {
+            window.clearInterval(reviewState.timer);
+            reviewState.timer = null;
+        }
+        var answers = Object.keys(exam.answers).map(function (id) {
+            return { id: id, chosen: exam.answers[id] };
+        });
+        area.textContent = '';
+        if (!answers.length) {
+            area.appendChild(noteBox('هیچ پاسخی ثبت نشد.'));
+            return;
+        }
+        var loading = noteBox('در حال تصحیح آزمون…');
+        area.appendChild(loading);
+        studyApi()
+            .review.submitExam(answers)
+            .then(function (results) {
+                area.textContent = '';
+                var correct = results.filter(function (row) {
+                    return row.correct;
+                }).length;
+                var percent = Math.round((correct / results.length) * 100);
+
+                var head = textNode('div', 'rv-exam-head');
+                head.appendChild(
+                    textNode(
+                        'strong',
+                        null,
+                        (auto ? '⏰ زمان تمام شد — ' : '') + 'کارنامه: ' + toFa(correct) + ' از ' + toFa(results.length) + ' (' + toFa(percent) + '٪)'
+                    )
+                );
+                area.appendChild(head);
+
+                var byId = {};
+                exam.questions.forEach(function (question) {
+                    byId[question.id] = question;
+                });
+
+                results
+                    .filter(function (row) {
+                        return !row.correct;
+                    })
+                    .forEach(function (row) {
+                        var question = byId[row.id] || {};
+                        var box = textNode('div', 'st-feedback is-bad');
+                        box.appendChild(textNode('strong', null, question.stem || 'سؤال'));
+                        box.appendChild(
+                            textNode(
+                                'span',
+                                null,
+                                'پاسخ درست: گزینهٔ ' +
+                                    toFa(row.answer_index + 1) +
+                                    (question.options && question.options[row.answer_index]
+                                        ? ' — ' + question.options[row.answer_index]
+                                        : '')
+                            )
+                        );
+                        if (row.explanation) box.appendChild(textNode('span', null, row.explanation));
+                        area.appendChild(box);
+                    });
+
+                var actions = textNode('div', 'form-actions');
+                var again = textNode('button', 'btn btn-primary', '🔄 آزمون تازه');
+                again.type = 'button';
+                again.addEventListener('click', startTimedExam);
+                actions.appendChild(again);
+                var review = textNode('button', 'btn btn-ghost', '🎯 مرور اشتباه‌ها');
+                review.type = 'button';
+                review.addEventListener('click', function () {
+                    loadReviewData();
+                    window.setTimeout(startMixedReview, 300);
+                });
+                actions.appendChild(review);
+                area.appendChild(actions);
+
+                loadReviewData();
+                renderCalendar();
+                renderWeakPages();
+            })
+            .catch(function (error) {
+                area.textContent = '';
+                blockError('reviewError', error);
+            });
+    }
+
+    /* ---------- تقویم مطالعه ---------- */
+    function renderCalendar() {
+        var s = studyApi();
+        var box = $('rvCalendar');
+        if (!s || !s.review || !box) return;
+        box.textContent = '';
+        s.review
+            .calendar(120)
+            .then(function (rows) {
+                var max = rows.reduce(function (acc, row) {
+                    return Math.max(acc, (row.reads || 0) + (row.quiz || 0) + (row.cards || 0));
+                }, 0);
+                rows.forEach(function (row) {
+                    var total = (row.reads || 0) + (row.quiz || 0) + (row.cards || 0);
+                    var level = total === 0 ? 0 : total <= 2 ? 1 : total <= 5 ? 2 : 3;
+                    var cell = textNode('i', 'rv-cell lv-' + level);
+                    cell.title =
+                        row.day +
+                        ' — ' +
+                        toFa(row.reads) +
+                        ' مطلب، ' +
+                        toFa(row.quiz) +
+                        ' پاسخ آزمون، ' +
+                        toFa(row.cards) +
+                        ' فلش‌کارت';
+                    box.appendChild(cell);
+                });
+                var activeDays = rows.filter(function (row) {
+                    return (row.reads || 0) + (row.quiz || 0) + (row.cards || 0) > 0;
+                }).length;
+                setText(
+                    $('rvCalendarNote'),
+                    activeDays
+                        ? toFa(activeDays) + ' روز فعال در ۱۲۰ روز اخیر داشته‌ای.'
+                        : 'هنوز فعالیتی ثبت نشده است؛ با خواندن اولین مطلب شروع کن.'
+                );
+                void max;
+            })
+            .catch(function () {
+                /* بی‌اهمیت */
+            });
+    }
+
+    /* ---------- نقاط ضعف ---------- */
+    function renderWeakPages() {
+        var s = studyApi();
+        var body = $('rvWeakBody');
+        var wrap = $('rvWeakWrap');
+        var empty = $('rvWeakEmpty');
+        if (!s || !s.review || !body) return;
+        body.textContent = '';
+        s.review
+            .weakPages()
+            .then(function (rows) {
+                if (!rows.length) {
+                    show(wrap, false);
+                    show(empty, true);
+                    return;
+                }
+                show(empty, false);
+                show(wrap, true);
+                rows.forEach(function (row) {
+                    var tr = document.createElement('tr');
+                    tr.appendChild(textNode('td', null, PAGE_LABELS[row.page_slug] || row.page_slug));
+                    tr.appendChild(textNode('td', null, toFa(row.attempts)));
+                    tr.appendChild(textNode('td', null, toFa(row.correct)));
+                    tr.appendChild(
+                        textNode('td', row.percent >= 70 ? 'is-ok-cell' : 'is-bad-cell', toFa(row.percent) + '٪')
+                    );
+                    var actions = document.createElement('td');
+                    var btn = textNode('button', 'btn btn-ghost btn-xs', '⏱️ تمرین');
+                    btn.type = 'button';
+                    btn.addEventListener('click', function () {
+                        var select = $('rvExamPages');
+                        if (select) select.value = row.page_slug;
+                        startTimedExam();
+                    });
+                    actions.appendChild(btn);
+                    tr.appendChild(actions);
+                    body.appendChild(tr);
+                });
+            })
+            .catch(function () {
+                show(wrap, false);
+                show(empty, true);
+            });
+    }
+
+    function bindReview() {
+        var start = $('rvStartBtn');
+        if (start) start.addEventListener('click', startMixedReview);
+        var exam = $('rvExamBtn');
+        if (exam) exam.addEventListener('click', startTimedExam);
+    }
+
     function init() {
         if (!window.CharcotAPI) {
             showGate('library');
@@ -1646,6 +2228,7 @@
         api = window.CharcotAPI;
         initTabs();
         initForms();
+        bindReview();
         loadInitial();
         loadAnnouncement();
 

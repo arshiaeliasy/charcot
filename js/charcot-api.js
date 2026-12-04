@@ -43,6 +43,7 @@
                 export: true,
                 userDelete: true,
                 study: false,
+                engage: false,
             },
             _setUser: function (user) {
                 shell.user = user || null;
@@ -102,7 +103,11 @@
             export: true,
             userDelete: true,
             study: true,
+            engage: true,
         };
+
+        // سطل فایل‌ها (عکس و PDF) در Supabase Storage
+        var MEDIA_BUCKET = 'charcot-media';
 
         /* ---------- خطاهای خوانا ---------- */
         function err(code, message, status, fields) {
@@ -568,6 +573,258 @@
             },
         };
 
+        /* ---------- تعامل کاربران: گزارش خطا، پرسش و پاسخ، امتیاز ---------- */
+        api.engage = {
+            report: function (payload) {
+                var user = requireUser();
+                var kinds = ['error', 'typo', 'suggestion', 'other'];
+                var message = String((payload && payload.message) || '').trim().slice(0, 2000);
+                if (message.length < 5) throw err('TOO_SHORT', 'متن گزارش خیلی کوتاه است.', 400);
+                var row = {
+                    user_id: user.id,
+                    page_slug: payload.page_slug,
+                    item_key: payload.item_key || '',
+                    item_title: String(payload.item_title || '').slice(0, 200),
+                    kind: kinds.indexOf(payload.kind) !== -1 ? payload.kind : 'error',
+                    message: message,
+                    contact: String(payload.contact || '').trim().slice(0, 120),
+                };
+                return guard(client.from('content_reports').insert(row).select()).then(function (res) {
+                    audit('engage.report', 'page:' + row.page_slug, 'گزارش محتوایی');
+                    return { report: res.data && res.data[0], message: 'گزارشت ثبت شد؛ ممنون که کمک می‌کنی!' };
+                });
+            },
+
+            myReports: function () {
+                var user = requireUser();
+                return guard(
+                    client
+                        .from('content_reports')
+                        .select('id,page_slug,item_key,kind,status,admin_note,created_at')
+                        .eq('user_id', user.id)
+                        .order('created_at', { ascending: false })
+                        .limit(50)
+                ).then(function (res) {
+                    return res.data || [];
+                });
+            },
+
+            ask: function (payload) {
+                var user = requireUser();
+                var question = String((payload && payload.question) || '').trim().slice(0, 2000);
+                if (question.length < 5) throw err('TOO_SHORT', 'سؤالت را کامل‌تر بنویس.', 400);
+                var label = String(user.fullname || user.username || 'کاربر').trim().split(' ')[0] || 'کاربر';
+                return guard(
+                    client
+                        .from('qna')
+                        .insert({
+                            user_id: user.id,
+                            author_label: label,
+                            page_slug: payload.page_slug,
+                            item_key: payload.item_key || '',
+                            question: question,
+                            status: 'pending',
+                        })
+                        .select()
+                ).then(function (res) {
+                    return {
+                        question: res.data && res.data[0],
+                        message: 'پرسشت ثبت شد؛ بعد از پاسخ مدیر همین‌جا دیده می‌شود.',
+                    };
+                });
+            },
+
+            questions: function (pageSlug, itemKey) {
+                var q = client
+                    .from('qna')
+                    .select('id,user_id,page_slug,item_key,question,answer,author_label,status,created_at,answered_at')
+                    .eq('page_slug', pageSlug);
+                if (itemKey) q = q.eq('item_key', itemKey);
+                return guard(q.order('created_at', { ascending: false }).limit(150)).then(function (res) {
+                    var me = api.user;
+                    return (res.data || []).filter(function (row) {
+                        return row.status === 'approved' || (me && row.user_id === me.id);
+                    });
+                });
+            },
+
+            rate: function (pageSlug, itemKey, rating) {
+                var user = requireUser();
+                var value = Math.max(1, Math.min(5, Number(rating) || 0));
+                if (!value) throw err('BAD_RATING', 'امتیاز نامعتبر است.', 400);
+                return guard(
+                    client.from('item_ratings').upsert(
+                        { user_id: user.id, page_slug: pageSlug, item_key: itemKey, rating: value },
+                        { onConflict: 'user_id,page_slug,item_key' }
+                    )
+                ).then(function () {
+                    return { ok: true, rating: value, message: 'امتیازت ثبت شد. ممنون!' };
+                });
+            },
+
+            myRatings: function (pageSlug) {
+                var user = requireUser();
+                var q = client.from('item_ratings').select('item_key,rating').eq('user_id', user.id);
+                if (pageSlug) q = q.eq('page_slug', pageSlug);
+                return guard(q.limit(1000)).then(function (res) {
+                    return res.data || [];
+                });
+            },
+
+            ratings: function (pageSlug) {
+                return guard(client.rpc('item_ratings_summary', { p_page: pageSlug })).then(function (res) {
+                    var rows = parseRpc(res);
+                    if (!Array.isArray(rows)) return [];
+                    return rows.map(function (row) {
+                        return {
+                            item_key: row.item_key,
+                            average: Number(row.average) || 0,
+                            votes: Number(row.votes) || 0,
+                        };
+                    });
+                });
+            },
+
+            recentUpdates: function (days, limit) {
+                return guard(
+                    client.rpc('recent_updates', {
+                        p_days: Math.max(1, Math.min(365, Number(days) || 60)),
+                        p_limit: Math.max(1, Math.min(100, Number(limit) || 40)),
+                    })
+                ).then(function (res) {
+                    var rows = parseRpc(res);
+                    return Array.isArray(rows) ? rows : [];
+                });
+            },
+
+            /* ----- مدیریت تعامل (فقط ادمین) ----- */
+            admin: {
+                reports: function (status) {
+                    var q = client
+                        .from('content_reports')
+                        .select('id,page_slug,item_key,item_title,kind,message,contact,status,admin_note,created_at')
+                        .order('created_at', { ascending: false })
+                        .limit(200);
+                    if (status) q = q.eq('status', status);
+                    return guard(q).then(function (res) {
+                        return res.data || [];
+                    });
+                },
+
+                setReportStatus: function (id, status, note) {
+                    var allowed = ['new', 'seen', 'done', 'rejected'];
+                    return guard(
+                        client
+                            .from('content_reports')
+                            .update({
+                                status: allowed.indexOf(status) !== -1 ? status : 'seen',
+                                admin_note: String(note || '').slice(0, 1000),
+                            })
+                            .eq('id', id)
+                            .select()
+                    ).then(function (res) {
+                        audit('engage.report_status', 'report:' + id, 'تغییر وضعیت گزارش');
+                        return { report: res.data && res.data[0], message: 'وضعیت گزارش ذخیره شد.' };
+                    });
+                },
+
+                deleteReport: function (id) {
+                    return guard(client.from('content_reports').delete().eq('id', id)).then(function () {
+                        return { ok: true, message: 'گزارش حذف شد.' };
+                    });
+                },
+
+                questions: function (status) {
+                    var q = client
+                        .from('qna')
+                        .select('id,user_id,author_label,page_slug,item_key,question,answer,answered_by,status,created_at')
+                        .order('created_at', { ascending: false })
+                        .limit(200);
+                    if (status) q = q.eq('status', status);
+                    return guard(q).then(function (res) {
+                        return res.data || [];
+                    });
+                },
+
+                answerQuestion: function (id, answer, approve) {
+                    var user = api.user;
+                    if (!user || user.role !== 'admin') {
+                        throw err('FORBIDDEN', 'فقط مدیر سایت اجازهٔ این کار را دارد.', 403);
+                    }
+                    var text = String(answer || '').trim().slice(0, 4000);
+                    if (approve && text.length < 2) {
+                        throw err('EMPTY_ANSWER', 'برای تأیید، متن پاسخ را بنویس.', 400);
+                    }
+                    return guard(
+                        client
+                            .from('qna')
+                            .update({
+                                answer: text,
+                                answered_by: user.fullname || user.username || 'مدیر',
+                                answered_at: new Date().toISOString(),
+                                status: approve ? 'approved' : 'rejected',
+                            })
+                            .eq('id', id)
+                            .select()
+                    ).then(function (res) {
+                        audit('engage.answer', 'qna:' + id, approve ? 'پاسخ و تأیید پرسش' : 'رد پرسش');
+                        return {
+                            question: res.data && res.data[0],
+                            message: approve ? 'پاسخ ثبت و پرسش منتشر شد.' : 'پرسش رد شد.',
+                        };
+                    });
+                },
+
+                deleteQuestion: function (id) {
+                    return guard(client.from('qna').delete().eq('id', id)).then(function () {
+                        return { ok: true, message: 'پرسش حذف شد.' };
+                    });
+                },
+
+                ratings: function () {
+                    return guard(client.rpc('admin_ratings_summary')).then(function (res) {
+                        var rows = parseRpc(res);
+                        if (!Array.isArray(rows)) return [];
+                        return rows.map(function (row) {
+                            return {
+                                page_slug: row.page_slug,
+                                item_key: row.item_key,
+                                title: row.title || row.item_key,
+                                average: Number(row.average) || 0,
+                                votes: Number(row.votes) || 0,
+                            };
+                        });
+                    });
+                },
+
+                counts: function () {
+                    return Promise.all([
+                        guard(client.from('content_reports').select('id', { count: 'exact', head: true }).eq('status', 'new')),
+                        guard(client.from('qna').select('id', { count: 'exact', head: true }).eq('status', 'pending')),
+                    ]).then(function (res) {
+                        return { reports: res[0].count || 0, questions: res[1].count || 0 };
+                    });
+                },
+
+                /** نرخ پاسخ درست هر بخش در کل اعضا */
+                quizStats: function () {
+                    return guard(client.rpc('admin_quiz_stats')).then(function (res) {
+                        var rows = parseRpc(res);
+                        if (!Array.isArray(rows)) return [];
+                        return rows.map(function (row) {
+                            return {
+                                page_slug: row.page_slug,
+                                page_title: row.page_title || row.page_slug,
+                                attempts: Number(row.attempts) || 0,
+                                correct: Number(row.correct) || 0,
+                                percent: Number(row.percent) || 0,
+                            };
+                        });
+                    });
+                },
+            },
+        };
+
         /* ---------- محتوای عمومی ---------- */
         api.site = {
             settings: function () {
@@ -593,7 +850,7 @@
                     return guard(
                         client
                             .from('content_items')
-                            .select('id,item_key,kind,level,ordinal,title,icon,subtitle,sort_order,status,origin,edited')
+                            .select('id,item_key,kind,level,ordinal,title,icon,subtitle,summary,sort_order,status,origin,edited')
                             .eq('page_slug', pageSlug)
                             .order('sort_order', { ascending: true })
                     ).then(function (itemsRes) {
@@ -793,6 +1050,7 @@
                                     description: page.description,
                                     status: page.status,
                                     sort_order: page.sort_order,
+                                    publish_at: page.publish_at || null,
                                     updated_at: page.updated_at,
                                     item_count: mine.length,
                                     hidden_count: mine.filter(function (i) {
@@ -862,9 +1120,11 @@
                                     title: item.title,
                                     icon: item.icon || '',
                                     subtitle: item.subtitle || '',
+                                    summary: String(item.summary || '').slice(0, 500),
                                     body_html: item.body_html || '',
                                     sort_order: order,
                                     status: item.status || 'published',
+                                    publish_at: item.publish_at || null,
                                     origin: 'admin',
                                     edited: true,
                                 })
@@ -883,12 +1143,14 @@
                     title: patch.title,
                     icon: patch.icon || '',
                     subtitle: patch.subtitle || '',
+                    summary: String(patch.summary || '').slice(0, 500),
                     status: patch.status || 'published',
                     edited: true,
                 };
                 if (patch.body_html !== undefined) clean.body_html = patch.body_html;
                 if (patch.level) clean.level = patch.level;
                 if (patch.sort_order !== undefined) clean.sort_order = patch.sort_order;
+                if (patch.publish_at !== undefined) clean.publish_at = patch.publish_at || null;
                 return guard(client.from('content_items').update(clean).eq('id', id).select().single()).then(function (res) {
                     audit('item.updated', 'item:' + id, 'ویرایش مطلب');
                     return { item: res.data };
@@ -921,6 +1183,129 @@
                         return { item: res.data };
                     }
                 );
+            },
+
+            /* ---------- رسانه: آپلود عکس و PDF روی Supabase Storage ---------- */
+            uploadMedia: function (file, options) {
+                if (!file) throw err('NO_FILE', 'فایلی انتخاب نشده است.', 400);
+                if (!client.storage) {
+                    throw err('NOT_SUPPORTED', 'آپلود فایل در این حالت پشتیبانی نمی‌شود.', 400);
+                }
+                var allowed = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf'];
+                if (allowed.indexOf(file.type) === -1) {
+                    throw err('BAD_TYPE', 'فقط عکس (PNG / JPG / WebP / GIF) یا PDF مجاز است.', 400);
+                }
+                if (file.size > 10 * 1024 * 1024) {
+                    throw err('TOO_BIG', 'حجم فایل باید کمتر از ۱۰ مگابایت باشد.', 400);
+                }
+
+                var original = String(file.name || 'file');
+                var ext = (original.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+                var slug = original
+                    .replace(/\.[^.]+$/, '')
+                    .toLowerCase()
+                    .replace(/[^a-z0-9\u0600-\u06FF]+/g, '-')
+                    .replace(/^-+|-+$/g, '')
+                    .slice(0, 40) || 'file';
+                var folder = String((options && options.folder) || 'media')
+                    .replace(/[^a-zA-Z0-9/_-]/g, '')
+                    .replace(/^\/+|\/+$/g, '') || 'media';
+                var path = folder + '/' + Date.now().toString(36) + '-' + slug + (ext ? '.' + ext : '');
+
+                return guard(
+                    client.storage.from(MEDIA_BUCKET).upload(path, file, { upsert: false })
+                ).then(function (res) {
+                    audit('media.uploaded', 'media:' + path, 'آپلود فایل ' + original);
+                    return {
+                        url: (res.data && res.data.url) || '',
+                        path: path,
+                        name: original,
+                        type: file.type,
+                        size: file.size,
+                    };
+                });
+            },
+
+            /** قطعهٔ HTML آماده برای درج فایل در متن مطلب */
+            mediaSnippet: function (media) {
+                if (!media) return '';
+                var name = String(media.name || '').replace(/["<>]/g, '');
+                if (String(media.type || '').indexOf('image/') === 0) {
+                    return '<img src="' + media.url + '" alt="' + name + '" loading="lazy">';
+                }
+                return '<a href="' + media.url + '" target="_blank" rel="noopener">📄 ' + name + '</a>';
+            },
+
+            listMedia: function (prefix, limit) {
+                if (!client.storage) return Promise.resolve({ files: [] });
+                return guard(
+                    client.storage.from(MEDIA_BUCKET).list(prefix || '', {
+                        limit: Math.min(200, Number(limit) || 60),
+                        sortBy: { column: 'created_at', order: 'desc' },
+                    })
+                ).then(function (res) {
+                    var files = (res.data || []).filter(function (row) {
+                        return row && row.name && row.id;
+                    });
+                    return {
+                        files: files.map(function (row) {
+                            var full = (prefix ? prefix.replace(/\/+$/, '') + '/' : '') + row.name;
+                            return {
+                                name: row.name,
+                                path: full,
+                                size: (row.metadata && row.metadata.size) || 0,
+                                type: (row.metadata && row.metadata.mimetype) || '',
+                                updated_at: row.updated_at || row.created_at || null,
+                                url: client.storage.from(MEDIA_BUCKET).getPublicUrl(full).data.publicUrl,
+                            };
+                        }),
+                    };
+                });
+            },
+
+            deleteMedia: function (paths) {
+                if (!client.storage) return Promise.resolve({ ok: false });
+                return guard(client.storage.from(MEDIA_BUCKET).remove([].concat(paths || []))).then(function () {
+                    audit('media.deleted', 'media', 'حذف فایل');
+                    return { ok: true, message: 'فایل حذف شد.' };
+                });
+            },
+
+            /* ---------- تاریخچهٔ ویرایش ---------- */
+            revisions: function (pageSlug, itemKey) {
+                var q = client
+                    .from('content_revisions')
+                    .select('id,page_slug,item_key,action,actor_label,created_at,snapshot')
+                    .eq('page_slug', pageSlug);
+                if (itemKey) q = q.eq('item_key', itemKey);
+                return guard(q.order('created_at', { ascending: false }).limit(40)).then(function (res) {
+                    return res.data || [];
+                });
+            },
+
+            restoreRevision: function (id) {
+                return guard(
+                    client.from('content_revisions').select('id,snapshot').eq('id', id).maybeSingle()
+                ).then(function (res) {
+                    var row = res.data;
+                    if (!row || !row.snapshot) throw err('NOT_FOUND', 'این نسخه پیدا نشد.', 404);
+                    var snap = row.snapshot;
+                    var patch = {
+                        title: snap.title,
+                        icon: snap.icon || '',
+                        subtitle: snap.subtitle || '',
+                        body_html: snap.body_html || '',
+                        status: snap.status === 'hidden' ? 'hidden' : 'published',
+                        edited: true,
+                    };
+                    if (snap.publish_at !== undefined) patch.publish_at = snap.publish_at;
+                    return guard(
+                        client.from('content_items').update(patch).eq('id', snap.id).select().single()
+                    ).then(function (updated) {
+                        audit('item.restored_revision', 'item:' + snap.id, 'بازگردانی نسخهٔ قبلی مطلب');
+                        return { item: updated.data, message: 'نسخهٔ قبلی بازگردانی شد.' };
+                    });
+                });
             },
 
             moveItem: function (id, direction) {
@@ -1601,12 +1986,30 @@
                     }
                 },
 
+                /** ثبت زمان ماندن در صفحه (ثانیه) — بدون هیچ دادهٔ شخصی */
+                trackTime: function (path, seconds) {
+                    var value = Math.max(0, Math.min(3600, Math.round(Number(seconds) || 0)));
+                    if (value < 3) return Promise.resolve({ ok: false });
+                    try {
+                        return client
+                            .rpc('track_time', { p_path: String(path || ''), p_seconds: value })
+                            .then(function () {
+                                return { ok: true };
+                            })
+                            .catch(function () {
+                                return { ok: false };
+                            });
+                    } catch (e) {
+                        return Promise.resolve({ ok: false });
+                    }
+                },
+
                 stats: function (days) {
                     var span = Math.max(1, Math.min(180, Number(days) || 30));
                     return guard(
                         client
                             .from('page_views')
-                            .select('day,path,hits')
+                            .select('day,path,hits,total_seconds')
                             .gte('day', isoDay(-span))
                             .order('day', { ascending: false })
                             .limit(3000)
@@ -1615,17 +2018,30 @@
                         var total = 0;
                         var byPath = {};
                         var byDay = {};
+                        var timeByPath = {};
                         rows.forEach(function (row) {
                             var hits = Number(row.hits) || 0;
+                            var seconds = Number(row.total_seconds) || 0;
                             total += hits;
                             byPath[row.path] = (byPath[row.path] || 0) + hits;
                             byDay[row.day] = (byDay[row.day] || 0) + hits;
+                            timeByPath[row.path] = (timeByPath[row.path] || 0) + seconds;
                         });
                         return {
                             total: total,
+                            totalSeconds: Object.keys(timeByPath).reduce(function (acc, path) {
+                                return acc + timeByPath[path];
+                            }, 0),
                             pages: Object.keys(byPath)
                                 .map(function (path) {
-                                    return { path: path, hits: byPath[path] };
+                                    var hits = byPath[path];
+                                    var seconds = timeByPath[path] || 0;
+                                    return {
+                                        path: path,
+                                        hits: hits,
+                                        seconds: seconds,
+                                        avgSeconds: hits ? Math.round(seconds / hits) : 0,
+                                    };
                                 })
                                 .sort(function (a, b) {
                                     return b.hits - a.hits;
@@ -1636,6 +2052,91 @@
                                     return { day: day, hits: byDay[day] };
                                 }),
                         };
+                    });
+                },
+            },
+
+            /* ----- حلقهٔ مرور هوشمند: بانک اشتباه‌ها، مرور مطالب، تقویم، آزمون ترکیبی ----- */
+            review: {
+                dueContent: function (limit) {
+                    requireUser();
+                    var size = Math.min(100, Number(limit) || 20);
+                    return guard(client.rpc('content_review_due', { p_limit: size })).then(function (res) {
+                        var rows = parseRpc(res);
+                        return Array.isArray(rows) ? rows : [];
+                    });
+                },
+
+                saveContent: function (pageSlug, itemKey, grade) {
+                    requireUser();
+                    var value = grade === 'again' ? 'again' : grade === 'easy' ? 'easy' : 'good';
+                    return guard(
+                        client.rpc('review_content', { p_page: pageSlug, p_item: itemKey, p_grade: value })
+                    ).then(function (res) {
+                        return parseRpc(res) || { ok: true };
+                    });
+                },
+
+                mistakes: function (limit) {
+                    requireUser();
+                    var size = Math.min(100, Number(limit) || 20);
+                    return guard(client.rpc('mistake_questions', { p_limit: size })).then(function (res) {
+                        var rows = parseRpc(res);
+                        if (!Array.isArray(rows)) return [];
+                        return rows.map(function (row) {
+                            row.options = Array.isArray(row.options) ? row.options : [];
+                            return row;
+                        });
+                    });
+                },
+
+                calendar: function (days) {
+                    requireUser();
+                    var span = Math.max(7, Math.min(365, Number(days) || 120));
+                    return guard(client.rpc('study_calendar', { p_days: span })).then(function (res) {
+                        var rows = parseRpc(res);
+                        return Array.isArray(rows) ? rows : [];
+                    });
+                },
+
+                weakPages: function () {
+                    requireUser();
+                    return guard(client.rpc('weak_pages')).then(function (res) {
+                        var rows = parseRpc(res);
+                        return Array.isArray(rows) ? rows : [];
+                    });
+                },
+
+                randomQuiz: function (limit, pages) {
+                    requireUser();
+                    var size = Math.min(50, Number(limit) || 10);
+                    var list = Array.isArray(pages) && pages.length ? pages : null;
+                    return guard(client.rpc('random_quiz', { p_limit: size, p_pages: list })).then(function (res) {
+                        var rows = parseRpc(res);
+                        if (!Array.isArray(rows)) return [];
+                        return rows.map(function (row) {
+                            row.options = Array.isArray(row.options) ? row.options : [];
+                            return row;
+                        });
+                    });
+                },
+
+                submitExam: function (answers) {
+                    requireUser();
+                    var payload = (answers || []).map(function (row) {
+                        return { q: row.id, c: Number(row.chosen) };
+                    });
+                    return guard(client.rpc('submit_exam', { p_answers: payload })).then(function (res) {
+                        var rows = parseRpc(res);
+                        if (!Array.isArray(rows)) return [];
+                        return rows.map(function (row) {
+                            return {
+                                id: row.id,
+                                correct: row.correct === true,
+                                answer_index: Number(row.answer_index) || 0,
+                                explanation: row.explanation || '',
+                            };
+                        });
                     });
                 },
             },
@@ -1866,6 +2367,7 @@
             export: true,
             userDelete: true,
             study: false,
+            engage: false,
         };
 
         var API_BASE = String(window.CHARCOT_API_BASE || '').replace(/\/+$/, '');

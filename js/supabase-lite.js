@@ -508,6 +508,78 @@
                     return { data: res.payload, error: null };
                 });
             },
+            /** ذخیره‌سازی فایل (Storage) — آپلود عکس و PDF توسط ادمین */
+            storage: {
+                from: function (bucket) {
+                    var bucketName = String(bucket || '');
+                    var bucketPath = '/storage/v1/object/' + encodeURIComponent(bucketName);
+
+                    function publicUrl(path) {
+                        return (
+                            base +
+                            '/storage/v1/object/public/' +
+                            bucketName +
+                            '/' +
+                            String(path || '')
+                                .split('/')
+                                .map(encodeURIComponent)
+                                .join('/')
+                        );
+                    }
+
+                    function cleanPath(path) {
+                        return String(path || '')
+                            .replace(/^\/+/, '')
+                            .split('/')
+                            .map(encodeURIComponent)
+                            .join('/');
+                    }
+
+                    return {
+                        upload: function (path, file, options) {
+                            var clean = String(path || '').replace(/^\/+/, '');
+                            return request(bucketPath + '/' + cleanPath(clean), {
+                                method: 'POST',
+                                headers: headers({
+                                    'Content-Type': (file && file.type) || 'application/octet-stream',
+                                    'cache-control': 'max-age=31536000',
+                                    'x-upsert': options && options.upsert ? 'true' : 'false',
+                                }),
+                                body: file,
+                            }).then(function (res) {
+                                return { data: { path: clean, url: publicUrl(clean), raw: res.payload }, error: null };
+                            });
+                        },
+                        remove: function (paths) {
+                            return request(bucketPath, {
+                                method: 'DELETE',
+                                headers: headers(),
+                                body: JSON.stringify({ prefixes: [].concat(paths || []) }),
+                            }).then(function (res) {
+                                return { data: res.payload, error: null };
+                            });
+                        },
+                        list: function (prefix, options) {
+                            var body = {
+                                prefix: String(prefix || ''),
+                                limit: (options && options.limit) || 100,
+                                offset: (options && options.offset) || 0,
+                                sortBy: (options && options.sortBy) || { column: 'name', order: 'asc' },
+                            };
+                            return request('/storage/v1/object/list/' + encodeURIComponent(bucketName), {
+                                method: 'POST',
+                                headers: headers(),
+                                body: JSON.stringify(body),
+                            }).then(function (res) {
+                                return { data: res.payload, error: null };
+                            });
+                        },
+                        getPublicUrl: function (path) {
+                            return { data: { publicUrl: publicUrl(path) } };
+                        },
+                    };
+                },
+            },
             isConfigured: configured,
         };
     }

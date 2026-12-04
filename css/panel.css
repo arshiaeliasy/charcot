@@ -558,6 +558,17 @@ body.panel-page .dash-main {
     grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.form-grid-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 760px) {
+    .form-grid-2,
+    .form-grid-3 {
+        grid-template-columns: 1fr;
+    }
+}
+
 .field {
     display: flex;
     flex-direction: column;
@@ -1797,4 +1808,60 @@ body.admin-page #adminMain {
 
 .notice[hidden] {
     display: none;
+}
+
+/* ------------------------------------------------------------
+   محتوای غنی: رسانه، تاریخچهٔ ویرایش، ورود گروهی
+   ------------------------------------------------------------ */
+.media-list,
+.revision-list,
+.bulk-preview {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 10px;
+    padding: 12px;
+    font-size: 0.86rem;
+    color: var(--text-muted);
+    background: var(--inset-bg);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    max-height: 320px;
+    overflow-y: auto;
+}
+
+.media-row,
+.revision-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 9px;
+    background: color-mix(in srgb, var(--bg-card) 70%, transparent);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+}
+
+.media-row img {
+    width: 44px;
+    height: 44px;
+    object-fit: cover;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-color);
+}
+
+.revision-row strong {
+    color: var(--text-main);
+    font-weight: 600;
+}
+
+.revision-row span {
+    flex: 1 1 160px;
+    min-width: 120px;
+}
+
+#itemFile {
+    max-width: 100%;
+    font-size: 0.82rem;
+    color: var(--text-muted);
 }
