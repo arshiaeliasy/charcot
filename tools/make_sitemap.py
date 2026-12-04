@@ -38,6 +38,7 @@ PLAN = {
     "case-acs.html":       ("0.7", "monthly"),
     "case-sepsis.html":    ("0.7", "monthly"),
     "about-us.html":       ("0.6", "monthly"),
+    "whats-new.html":      ("0.6", "daily"),
 }
 
 

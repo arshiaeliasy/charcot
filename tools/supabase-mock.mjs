@@ -37,6 +37,12 @@ export async function startMockSupabase({ root = process.cwd(), emailConfirm = f
         quiz_attempts: [],
         flashcards: [],
         flashcard_reviews: [],
+        content_reviews: [],
+        content_revisions: [],
+        content_reports: [],
+        qna: [],
+        item_ratings: [],
+        storage_files: [],
         glossary: [],
         page_views: [],
         tokens: new Map(), // token -> {userId, kind: 'access'|'refresh'}
@@ -211,9 +217,23 @@ export async function startMockSupabase({ root = process.cwd(), emailConfirm = f
             case 'profiles':
                 return state.profiles.filter((row) => admin || (user && row.id === user.id));
             case 'content_pages':
-                return state.content_pages.filter((row) => admin || row.status === 'published');
+                return state.content_pages.filter(
+                    (row) => admin || (row.status === 'published' && (!row.publish_at || new Date(row.publish_at) <= new Date()))
+                );
             case 'content_items':
-                return state.content_items.filter((row) => admin || row.status === 'published');
+                return state.content_items.filter(
+                    (row) => admin || (row.status === 'published' && (!row.publish_at || new Date(row.publish_at) <= new Date()))
+                );
+            case 'content_revisions':
+                return admin ? state.content_revisions.slice() : [];
+            case 'content_reports':
+                return state.content_reports.filter((row) => admin || (user && row.user_id === user.id));
+            case 'qna':
+                return state.qna.filter(
+                    (row) => admin || row.status === 'approved' || (user && row.user_id === user.id)
+                );
+            case 'item_ratings':
+                return state.item_ratings.filter((row) => admin || (user && row.user_id === user.id));
             case 'site_settings':
                 return state.site_settings.slice();
             case 'bookmarks':
@@ -235,6 +255,8 @@ export async function startMockSupabase({ root = process.cwd(), emailConfirm = f
                 return state.flashcards.filter((row) => admin || row.status === 'published');
             case 'flashcard_reviews':
                 return state.flashcard_reviews.filter((row) => admin || (user && row.user_id === user.id));
+            case 'content_reviews':
+                return state.content_reviews.filter((row) => admin || (user && row.user_id === user.id));
             case 'glossary':
                 return state.glossary.filter((row) => admin || row.status === 'published');
             case 'page_views':
@@ -262,6 +284,15 @@ export async function startMockSupabase({ root = process.cwd(), emailConfirm = f
             case 'quiz_attempts':
             case 'flashcard_reviews':
                 return !!user || admin;
+            case 'content_revisions':
+                return admin;
+            case 'qna':
+                return true;
+            case 'content_reports':
+            case 'item_ratings':
+                return !!user || admin;
+            case 'content_reviews':
+                return !!user || admin;
             case 'audit_log':
             case 'page_views':
                 return admin;
@@ -288,10 +319,18 @@ export async function startMockSupabase({ root = process.cwd(), emailConfirm = f
             case 'quiz_attempts':
             case 'flashcard_reviews':
                 return !!user;
+            case 'content_reviews':
+                return !!user;
             case 'quiz_questions':
             case 'flashcards':
             case 'glossary':
                 return admin;
+            case 'content_revisions':
+                return admin;
+            case 'content_reports':
+            case 'qna':
+            case 'item_ratings':
+                return !!user;
             case 'audit_log':
                 return action === 'insert' ? !!user : admin;
             default:
@@ -326,6 +365,59 @@ export async function startMockSupabase({ root = process.cwd(), emailConfirm = f
                     return;
                 }
                 return json(res, 404, { message: 'Not found' });
+            }
+
+            // ---------- Storage (آپلود عکس و PDF) ----------
+            if (url.pathname.startsWith('/storage/v1/object/')) {
+                const rest = url.pathname.slice('/storage/v1/object/'.length);
+                const storageUser = authUser(req);
+
+                if (rest.startsWith('list/')) {
+                    const bucket = rest.slice('list/'.length);
+                    const rows = state.storage_files
+                        .filter((file) => file.bucket === bucket)
+                        .map((file) => ({
+                            name: file.name,
+                            id: file.id,
+                            updated_at: file.created_at,
+                            created_at: file.created_at,
+                            metadata: { size: file.size, mimetype: file.type },
+                        }));
+                    return json(res, 200, rows);
+                }
+
+                const parts = rest.split('/');
+                const bucket = decodeURIComponent(parts.shift() || '');
+                const objectPath = parts.map((part) => decodeURIComponent(part)).join('/');
+
+                if (req.method === 'POST') {
+                    if (!isAdmin(storageUser)) {
+                        return json(res, 403, { message: 'new row violates row-level security policy' });
+                    }
+                    const raw = Buffer.concat(chunks);
+                    state.storage_files = state.storage_files.filter((file) => file.path !== objectPath);
+                    state.storage_files.push({
+                        bucket,
+                        path: objectPath,
+                        name: objectPath.split('/').pop(),
+                        id: uuid(),
+                        size: raw.length,
+                        type: String(req.headers['content-type'] || ''),
+                        created_at: nowIso(),
+                    });
+                    return json(res, 200, { Key: bucket + '/' + objectPath });
+                }
+
+                if (req.method === 'DELETE') {
+                    if (!isAdmin(storageUser)) {
+                        return json(res, 403, { message: 'permission denied' });
+                    }
+                    const prefixes = (body && body.prefixes) || [];
+                    state.storage_files = state.storage_files.filter((file) => !prefixes.includes(file.path));
+                    return json(res, 200, []);
+                }
+
+                return json(res, 404, { message: 'object not found' });
             }
 
             if (state.rateLimited && url.pathname.startsWith('/auth/')) {
@@ -582,6 +674,340 @@ export async function startMockSupabase({ root = process.cwd(), emailConfirm = f
                     return json(res, 200, { ok: true, id: row.id });
                 }
 
+                /* ---------- حلقهٔ مرور (نسخهٔ ۳) ---------- */
+                const dayStr = (offset = 0) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+
+                if (fn === 'review_content') {
+                    if (!rpcUser) {
+                        return json(res, 403, { code: '28000', message: 'برای مرور کردن اول وارد حساب خود شو.' });
+                    }
+                    const page = String((body && body.p_page) || '');
+                    const item = String((body && body.p_item) || '');
+                    const grade = String((body && body.p_grade) || 'good');
+                    if (!page || !item) {
+                        return json(res, 400, { code: '22023', message: 'مطلب نامعتبر است.' });
+                    }
+                    const intervals = [0, 1, 3, 7, 16, 35];
+                    let row = state.content_reviews.find(
+                        (r) => r.user_id === rpcUser.id && r.page_slug === page && r.item_key === item
+                    );
+                    let box = row ? Number(row.box) || 1 : 0;
+                    let lapses = row ? Number(row.lapses) || 0 : 0;
+                    if (grade === 'again') {
+                        box = 1;
+                        lapses += 1;
+                    } else if (grade === 'easy') {
+                        box = Math.min(5, Math.max(1, box + 2));
+                    } else {
+                        box = Math.min(5, Math.max(1, box + 1));
+                    }
+                    const due = grade === 'again' ? dayStr(0) : dayStr(intervals[box] || 1);
+                    if (!row) {
+                        row = {
+                            user_id: rpcUser.id,
+                            page_slug: page,
+                            item_key: item,
+                            box,
+                            due_on: due,
+                            reviews: 0,
+                            lapses,
+                            last_reviewed_at: nowIso(),
+                        };
+                        state.content_reviews.push(row);
+                    }
+                    row.box = box;
+                    row.due_on = due;
+                    row.reviews = (Number(row.reviews) || 0) + 1;
+                    row.lapses = lapses;
+                    row.last_reviewed_at = nowIso();
+                    return json(res, 200, { box, due_on: due, reviews: row.reviews });
+                }
+
+                if (fn === 'content_review_due') {
+                    if (!rpcUser) return json(res, 401, { message: 'permission denied' });
+                    const limit = Math.max(1, Math.min(100, Number(body && body.p_limit) || 20));
+                    const today = dayStr(0);
+                    const rows = state.reading_progress
+                        .filter((row) => row.user_id === rpcUser.id)
+                        .map((row) => {
+                            const review = state.content_reviews.find(
+                                (r) =>
+                                    r.user_id === row.user_id &&
+                                    r.page_slug === row.page_slug &&
+                                    r.item_key === row.item_key
+                            );
+                            const dueOn = review
+                                ? review.due_on
+                                : new Date(new Date(row.read_at).getTime() + 86400000).toISOString().slice(0, 10);
+                            const item = state.content_items.find(
+                                (i) => i.page_slug === row.page_slug && i.item_key === row.item_key
+                            );
+                            const pageRow = state.content_pages.find((p) => p.slug === row.page_slug);
+                            return {
+                                page_slug: row.page_slug,
+                                item_key: row.item_key,
+                                page_title: pageRow ? pageRow.title : row.page_slug,
+                                title: item ? item.title : row.item_key,
+                                due_on: dueOn,
+                                box: review ? review.box : 0,
+                                read_at: row.read_at,
+                            };
+                        })
+                        .filter((row) => String(row.due_on) <= today)
+                        .sort((a, b) => String(a.due_on).localeCompare(String(b.due_on)))
+                        .slice(0, limit);
+                    return json(res, 200, rows);
+                }
+
+                if (fn === 'mistake_questions') {
+                    if (!rpcUser) return json(res, 401, { message: 'permission denied' });
+                    const limit = Math.max(1, Math.min(100, Number(body && body.p_limit) || 20));
+                    const latest = new Map();
+                    state.quiz_attempts
+                        .filter((row) => row.user_id === rpcUser.id)
+                        .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
+                        .forEach((row) => latest.set(row.question_id, row));
+                    const out = [];
+                    latest.forEach((attempt, questionId) => {
+                        if (attempt.is_correct) return;
+                        const question = state.quiz_questions.find(
+                            (q) => q.id === questionId && q.status === 'published'
+                        );
+                        if (!question) return;
+                        out.push({
+                            id: question.id,
+                            page_slug: question.page_slug,
+                            page_title: question.page_slug,
+                            stem: question.stem,
+                            options: question.options,
+                            difficulty: question.difficulty,
+                            wrong_at: attempt.created_at,
+                        });
+                    });
+                    out.sort((a, b) => String(b.wrong_at).localeCompare(String(a.wrong_at)));
+                    return json(res, 200, out.slice(0, limit));
+                }
+
+                if (fn === 'study_calendar') {
+                    if (!rpcUser) return json(res, 401, { message: 'permission denied' });
+                    const days = Math.max(7, Math.min(365, Number(body && body.p_days) || 120));
+                    const out = [];
+                    for (let i = days - 1; i >= 0; i -= 1) {
+                        const day = dayStr(-i);
+                        out.push({
+                            day,
+                            reads: state.reading_progress.filter(
+                                (row) => row.user_id === rpcUser.id && String(row.read_at).slice(0, 10) === day
+                            ).length,
+                            quiz: state.quiz_attempts.filter(
+                                (row) => row.user_id === rpcUser.id && String(row.created_at).slice(0, 10) === day
+                            ).length,
+                            cards: state.flashcard_reviews.filter(
+                                (row) =>
+                                    row.user_id === rpcUser.id && String(row.last_reviewed_at || '').slice(0, 10) === day
+                            ).length,
+                        });
+                    }
+                    return json(res, 200, out);
+                }
+
+                if (fn === 'weak_pages') {
+                    if (!rpcUser) return json(res, 401, { message: 'permission denied' });
+                    const byPage = new Map();
+                    state.quiz_attempts
+                        .filter((row) => row.user_id === rpcUser.id)
+                        .forEach((row) => {
+                            const question = state.quiz_questions.find((q) => q.id === row.question_id);
+                            if (!question) return;
+                            const entry = byPage.get(question.page_slug) || { attempts: 0, correct: 0 };
+                            entry.attempts += 1;
+                            if (row.is_correct) entry.correct += 1;
+                            byPage.set(question.page_slug, entry);
+                        });
+                    const out = [...byPage.entries()].map(([page, entry]) => ({
+                        page_slug: page,
+                        page_title: page,
+                        attempts: entry.attempts,
+                        correct: entry.correct,
+                        percent: Math.round((entry.correct / Math.max(1, entry.attempts)) * 100),
+                    }));
+                    out.sort((a, b) => a.percent - b.percent || b.attempts - a.attempts);
+                    return json(res, 200, out);
+                }
+
+                if (fn === 'random_quiz') {
+                    if (!rpcUser) return json(res, 401, { message: 'permission denied' });
+                    const limit = Math.max(1, Math.min(50, Number(body && body.p_limit) || 10));
+                    const pages = body && Array.isArray(body.p_pages) ? body.p_pages : null;
+                    const pool = state.quiz_questions.filter(
+                        (q) => q.status === 'published' && (!pages || pages.includes(q.page_slug))
+                    );
+                    for (let i = pool.length - 1; i > 0; i -= 1) {
+                        const j = Math.floor(Math.random() * (i + 1));
+                        [pool[i], pool[j]] = [pool[j], pool[i]];
+                    }
+                    return json(
+                        res,
+                        200,
+                        pool.slice(0, limit).map((q) => ({
+                            id: q.id,
+                            page_slug: q.page_slug,
+                            stem: q.stem,
+                            options: q.options,
+                            difficulty: q.difficulty,
+                        }))
+                    );
+                }
+
+                if (fn === 'submit_exam') {
+                    if (!rpcUser) {
+                        return json(res, 403, { code: '28000', message: 'برای شرکت در آزمون اول وارد حساب خود شو.' });
+                    }
+                    const answers = body && Array.isArray(body.p_answers) ? body.p_answers : [];
+                    const out = [];
+                    answers.forEach((item) => {
+                        const questionId = String(item && item.q ? item.q : '');
+                        const chosen = Number(item && item.c);
+                        const question = state.quiz_questions.find(
+                            (q) => q.id === questionId && q.status === 'published'
+                        );
+                        const answer = question
+                            ? state.quiz_answers.find((a) => a.question_id === questionId)
+                            : null;
+                        if (!question || !answer) return;
+                        const correct = chosen === answer.answer_index;
+                        state.quiz_attempts.push({
+                            id: state.quiz_attempts.length + 1,
+                            user_id: rpcUser.id,
+                            question_id: questionId,
+                            chosen,
+                            is_correct: correct,
+                            created_at: nowIso(),
+                        });
+                        out.push({
+                            id: questionId,
+                            correct,
+                            answer_index: answer.answer_index,
+                            explanation: answer.explanation || '',
+                        });
+                    });
+                    return json(res, 200, out);
+                }
+
+                /* ---------- تعامل کاربران (نسخهٔ ۵) ---------- */
+                if (fn === 'item_ratings_summary') {
+                    const page = String((body && body.p_page) || '');
+                    const grouped = new Map();
+                    state.item_ratings
+                        .filter((row) => row.page_slug === page)
+                        .forEach((row) => {
+                            const entry = grouped.get(row.item_key) || { sum: 0, votes: 0 };
+                            entry.sum += Number(row.rating) || 0;
+                            entry.votes += 1;
+                            grouped.set(row.item_key, entry);
+                        });
+                    const out = [...grouped.entries()].map(([itemKey, entry]) => ({
+                        item_key: itemKey,
+                        average: Math.round((entry.sum / entry.votes) * 10) / 10,
+                        votes: entry.votes,
+                    }));
+                    return json(res, 200, out);
+                }
+
+                if (fn === 'admin_ratings_summary') {
+                    if (!isAdmin(rpcUser)) return json(res, 200, []);
+                    const grouped = new Map();
+                    state.item_ratings.forEach((row) => {
+                        const key = row.page_slug + '|' + row.item_key;
+                        const entry =
+                            grouped.get(key) || { page_slug: row.page_slug, item_key: row.item_key, sum: 0, votes: 0 };
+                        entry.sum += Number(row.rating) || 0;
+                        entry.votes += 1;
+                        grouped.set(key, entry);
+                    });
+                    const out = [...grouped.values()].map((entry) => {
+                        const item = state.content_items.find(
+                            (row) => row.page_slug === entry.page_slug && row.item_key === entry.item_key
+                        );
+                        return {
+                            page_slug: entry.page_slug,
+                            item_key: entry.item_key,
+                            title: item ? item.title : entry.item_key,
+                            average: Math.round((entry.sum / entry.votes) * 10) / 10,
+                            votes: entry.votes,
+                        };
+                    });
+                    out.sort((a, b) => a.average - b.average || b.votes - a.votes);
+                    return json(res, 200, out);
+                }
+
+                if (fn === 'recent_updates') {
+                    const days = Math.max(1, Math.min(365, Number(body && body.p_days) || 60));
+                    const limit = Math.max(1, Math.min(100, Number(body && body.p_limit) || 40));
+                    const cutoff = Date.now() - days * 86400000;
+                    const out = state.content_items
+                        .filter(
+                            (item) =>
+                                item.status === 'published' &&
+                                (!item.publish_at || new Date(item.publish_at) <= new Date()) &&
+                                new Date(item.updated_at || 0).getTime() >= cutoff
+                        )
+                        .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))
+                        .slice(0, limit)
+                        .map((item) => {
+                            const pageRow = state.content_pages.find((p) => p.slug === item.page_slug);
+                            return {
+                                page_slug: item.page_slug,
+                                item_key: item.item_key,
+                                title: item.title,
+                                subtitle: item.subtitle || '',
+                                updated_at: item.updated_at,
+                                page_title: pageRow ? pageRow.title : item.page_slug,
+                            };
+                        });
+                    return json(res, 200, out);
+                }
+
+                if (fn === 'track_time') {
+                    const raw = String((body && body.p_path) || '');
+                    let target = raw.toLowerCase().replace(/[?#].*$/, '').replace(/^.*\//, '');
+                    if (!target) target = 'index.html';
+                    if (!/^[a-z0-9._-]{1,80}$/.test(target)) return json(res, 200, null);
+                    const known =
+                        ['index.html', 'admin.html', 'panel.html', '404.html', 'whats-new.html', 'print-cases.html'].includes(target) ||
+                        state.content_pages.some((row) => row.slug === target);
+                    if (!known) target = 'other';
+                    const seconds = Math.max(0, Math.min(3600, Number(body && body.p_seconds) || 0));
+                    if (seconds < 3) return json(res, 200, null);
+                    const day = nowIso().slice(0, 10);
+                    const existing = state.page_views.find((row) => row.day === day && row.path === target);
+                    if (existing) existing.total_seconds = (existing.total_seconds || 0) + seconds;
+                    else state.page_views.push({ day, path: target, hits: 0, total_seconds: seconds });
+                    return json(res, 200, null);
+                }
+
+                if (fn === 'admin_quiz_stats') {
+                    if (!isAdmin(rpcUser)) return json(res, 200, []);
+                    const byPage = new Map();
+                    state.quiz_attempts.forEach((attempt) => {
+                        const question = state.quiz_questions.find((q) => q.id === attempt.question_id);
+                        if (!question) return;
+                        const entry = byPage.get(question.page_slug) || { attempts: 0, correct: 0 };
+                        entry.attempts += 1;
+                        if (attempt.is_correct) entry.correct += 1;
+                        byPage.set(question.page_slug, entry);
+                    });
+                    const out = [...byPage.entries()].map(([page, entry]) => ({
+                        page_slug: page,
+                        page_title: page,
+                        attempts: entry.attempts,
+                        correct: entry.correct,
+                        percent: Math.round((entry.correct / Math.max(1, entry.attempts)) * 100),
+                    }));
+                    out.sort((a, b) => a.percent - b.percent || b.attempts - a.attempts);
+                    return json(res, 200, out);
+                }
+
                 return json(res, 404, { message: 'function not found' });
             }
 
@@ -625,7 +1051,7 @@ export async function startMockSupabase({ root = process.cwd(), emailConfirm = f
                         if (row.id === undefined && table === 'content_items') row.id = state.nextItemId++;
                         if (
                             (row.id === undefined || row.id === null) &&
-                            ['notes', 'quiz_questions', 'flashcards', 'glossary'].includes(table)
+                            ['notes', 'quiz_questions', 'flashcards', 'glossary', 'content_reports', 'qna'].includes(table)
                         ) {
                             row.id = uuid();
                         }
@@ -662,6 +1088,24 @@ export async function startMockSupabase({ root = process.cwd(), emailConfirm = f
                             created.role = created.role || 'user';
                             created.status = created.status || 'active';
                         }
+                        if (table === 'content_reports') {
+                            created.status = created.status || 'new';
+                            created.kind = created.kind || 'error';
+                            created.message = created.message || '';
+                            created.item_key = created.item_key || '';
+                            created.item_title = created.item_title || '';
+                            created.contact = created.contact || '';
+                            created.admin_note = created.admin_note || '';
+                        }
+                        if (table === 'qna') {
+                            created.status = created.status || 'pending';
+                            created.answer = created.answer || '';
+                            created.author_label = created.author_label || '';
+                            created.item_key = created.item_key || '';
+                        }
+                        if (table === 'item_ratings') {
+                            created.rating = Number(created.rating) || 3;
+                        }
                         rows.push(created);
                         saved.push(created);
                     }
@@ -688,6 +1132,43 @@ export async function startMockSupabase({ root = process.cwd(), emailConfirm = f
                     }
                     const updated = [];
                     for (const row of targets) {
+                        if (table === 'qna' && user && !isAdmin(user)) {
+                            // تریگر محافظ: کاربر عادی نه تأیید می‌کند نه پاسخ می‌گذارد
+                            body.status = row.status;
+                            body.answer = row.answer;
+                            body.answered_by = row.answered_by;
+                            body.answered_at = row.answered_at;
+                            body.user_id = row.user_id;
+                            body.page_slug = row.page_slug;
+                            body.item_key = row.item_key;
+                            body.author_label = row.author_label;
+                        }
+                        if (table === 'content_items') {
+                            const changed = ['body_html', 'title', 'subtitle', 'icon', 'status'].some(
+                                (key) => body[key] !== undefined && body[key] !== row[key]
+                            );
+                            if (changed) {
+                                const actor = isAdmin(user) ? user : null;
+                                const actorProfile = actor ? profileOf(actor.id) : null;
+                                state.content_revisions.push({
+                                    id: state.content_revisions.length + 1,
+                                    page_slug: row.page_slug,
+                                    item_key: row.item_key,
+                                    snapshot: JSON.parse(JSON.stringify(row)),
+                                    action: 'update',
+                                    actor_id: actor ? actor.id : null,
+                                    actor_label: actorProfile ? actorProfile.username : null,
+                                    created_at: nowIso(),
+                                });
+                                const mine = state.content_revisions.filter(
+                                    (rev) => rev.page_slug === row.page_slug && rev.item_key === row.item_key
+                                );
+                                while (mine.length > 20) {
+                                    const oldest = mine.shift();
+                                    state.content_revisions = state.content_revisions.filter((rev) => rev !== oldest);
+                                }
+                            }
+                        }
                         Object.assign(row, body, { updated_at: nowIso() });
                         updated.push(row);
                     }

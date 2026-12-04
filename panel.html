@@ -80,6 +80,7 @@
         <nav class="dash-tabs" id="dashTabs" role="tablist" aria-label="بخشهای پنل کاربری" hidden>
             <button class="dash-tab" id="tabOverview" type="button" role="tab" aria-selected="true" aria-controls="viewOverview" data-view="overview">🏠 نمای کلی</button>
             <button class="dash-tab" id="tabProgress" type="button" role="tab" aria-selected="false" aria-controls="viewProgress" data-view="progress" tabindex="-1">📊 پیشرفت مطالعه</button>
+            <button class="dash-tab" id="tabReview" type="button" role="tab" aria-selected="false" aria-controls="viewReview" data-view="review" tabindex="-1">🎯 مرور امروز</button>
             <button class="dash-tab" id="tabQuiz" type="button" role="tab" aria-selected="false" aria-controls="viewQuiz" data-view="quiz" tabindex="-1">🧠 آزمون‌ها</button>
             <button class="dash-tab" id="tabCards" type="button" role="tab" aria-selected="false" aria-controls="viewCards" data-view="cards" tabindex="-1">🃏 فلش‌کارت‌ها</button>
             <button class="dash-tab" id="tabNotes" type="button" role="tab" aria-selected="false" aria-controls="viewNotes" data-view="notes" tabindex="-1">📝 یادداشت‌ها</button>
@@ -344,6 +345,103 @@
                     </div>
                 </div>
             </section>
+
+            <!-- ================= مرور امروز ================= -->
+            <section class="dash-panel" id="viewReview" role="tabpanel" aria-labelledby="tabReview" tabindex="0" hidden>
+                <div class="dash-card">
+                    <div class="dash-card-head">
+                        <h2>🎯 مرور امروز</h2>
+                    </div>
+                    <div class="dash-card-body">
+                        <p class="alert alert-error" id="reviewError" role="alert" hidden></p>
+                        <div class="dash-grid dash-grid-3">
+                            <div class="stat-box">
+                                <span class="stat-value" id="rvCards">۰</span>
+                                <span class="stat-label">فلش‌کارت سررسیده</span>
+                            </div>
+                            <div class="stat-box">
+                                <span class="stat-value" id="rvContent">۰</span>
+                                <span class="stat-label">مطلب برای مرور</span>
+                            </div>
+                            <div class="stat-box">
+                                <span class="stat-value" id="rvMistakes">۰</span>
+                                <span class="stat-label">سؤال اشتباه</span>
+                            </div>
+                        </div>
+
+                        <div class="form-actions">
+                            <button class="btn btn-primary" id="rvStartBtn" type="button">▶️ شروع مرور ترکیبی</button>
+                            <button class="btn btn-ghost" id="rvExamBtn" type="button">⏱️ آزمون زمان‌دار</button>
+                        </div>
+
+                        <div class="form-grid form-grid-3" id="rvExamOptions">
+                            <div class="field">
+                                <label for="rvExamCount">تعداد سؤال</label>
+                                <select id="rvExamCount">
+                                    <option value="10">۱۰ سؤال</option>
+                                    <option value="20" selected>۲۰ سؤال</option>
+                                    <option value="30">۳۰ سؤال</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label for="rvExamMinutes">زمان (دقیقه)</label>
+                                <select id="rvExamMinutes">
+                                    <option value="5">۵ دقیقه</option>
+                                    <option value="10" selected>۱۰ دقیقه</option>
+                                    <option value="20">۲۰ دقیقه</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label for="rvExamPages">حوزهٔ سؤال‌ها</label>
+                                <select id="rvExamPages"></select>
+                            </div>
+                        </div>
+
+                        <div id="rvSession"></div>
+                        <div id="rvExamArea"></div>
+                    </div>
+                </div>
+
+                <div class="dash-card">
+                    <div class="dash-card-head">
+                        <h2>📅 تقویم مطالعه (۱۲۰ روز اخیر)</h2>
+                    </div>
+                    <div class="dash-card-body">
+                        <div class="rv-calendar" id="rvCalendar" role="img" aria-label="تقویم مطالعه"></div>
+                        <p class="rv-legend">
+                            <span><i class="rv-cell lv-0"></i> بی‌فعالیت</span>
+                            <span><i class="rv-cell lv-1"></i> کم</span>
+                            <span><i class="rv-cell lv-2"></i> متوسط</span>
+                            <span><i class="rv-cell lv-3"></i> زیاد</span>
+                        </p>
+                        <p class="hint" id="rvCalendarNote"></p>
+                    </div>
+                </div>
+
+                <div class="dash-card">
+                    <div class="dash-card-head">
+                        <h2>📉 نقاط ضعف من</h2>
+                    </div>
+                    <div class="dash-card-body">
+                        <div class="table-wrap" id="rvWeakWrap" hidden>
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">بخش</th>
+                                        <th scope="col">پاسخ‌ها</th>
+                                        <th scope="col">درست</th>
+                                        <th scope="col">درصد</th>
+                                        <th scope="col">تمرین</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="rvWeakBody"></tbody>
+                            </table>
+                        </div>
+                        <p class="empty-state" id="rvWeakEmpty" hidden>هنوز آزمونی نداده‌ای؛ بعد از چند آزمون، اینجا می‌بینید کدام بخش‌ها نیاز به مرور دارند.</p>
+                    </div>
+                </div>
+            </section>
+
 
             <!-- ================= آزمون‌ها ================= -->
             <section class="dash-panel" id="viewQuiz" role="tabpanel" aria-labelledby="tabQuiz" tabindex="0" hidden>

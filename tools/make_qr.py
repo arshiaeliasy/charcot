@@ -507,9 +507,52 @@ def selftest():
     return ok
 
 
+BASE_URL = "https://arshiaeliasy.github.io/charcot/"
+PAGE_SLUGS = [
+    "index",
+    "about-us",
+    "pathophysiology",
+    "basic-sciences",
+    "pre-internship",
+    "externship",
+    "internship",
+    "clinical-cases",
+    "clinical-notes",
+    "case-stroke",
+    "case-acs",
+    "case-sepsis",
+    "whats-new",
+]
+
+
+def make_page_qrs():
+    """QR اختصاصی هر صفحه در img/qr/<slug>.png (برای اشتراک‌گذاری در کلاس)"""
+    outdir = os.path.join(ROOT, "img", "qr")
+    os.makedirs(outdir, exist_ok=True)
+    made = 0
+    failed = []
+    for slug in PAGE_SLUGS:
+        target = BASE_URL + slug + ".html"
+        version, m = build(target)
+        if decode(m, version) != target:
+            failed.append(slug)
+            continue
+        png = os.path.join(outdir, slug + ".png")
+        if to_png(m, png):
+            made += 1
+        else:
+            failed.append(slug)
+    print("page QRs : %d فایل در img/qr/ نوشته شد" % made)
+    if failed:
+        print("ناموفق   : " + ", ".join(failed))
+    return 0 if not failed else 1
+
+
 def main():
     if "--selftest" in sys.argv:
         sys.exit(0 if selftest() else 1)
+    if "--pages" in sys.argv:
+        sys.exit(make_page_qrs())
     version, m = build(URL)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     svg = to_svg(m)

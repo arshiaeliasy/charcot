@@ -18,6 +18,8 @@ function idsInJs(file) {
 
 /* شناسه‌هایی که در جاوااسکریپت به‌صورت پویا ساخته می‌شوند (مثل 'view' + Name) */
 const DYNAMIC_PREFIXES = ['view', 'tab'];
+/* شناسه‌هایی که در زمان اجرا ساخته می‌شوند و در HTML قالبی نیستند */
+const DYNAMIC_IDS = new Set(['rvExamTimer']);
 /* فیلدهای فرم مودال‌های ویرایشگر که در زمان اجرا ساخته می‌شوند
    (مثل eqOpt0، ecFront، etEn) */
 const DYNAMIC_ID_RE = /^(eq|ec|et)([A-Z0-9]|$)/;
@@ -27,7 +29,7 @@ for (const [html, js] of [['panel.html', 'js/panel.js'], ['admin.html', 'js/admi
     const have = idsInHtml(html);
     const want = idsInJs(js);
     const missing = [...want].filter(
-        (id) => !have.has(id) && !DYNAMIC_PREFIXES.includes(id) && !DYNAMIC_ID_RE.test(id)
+        (id) => !have.has(id) && !DYNAMIC_PREFIXES.includes(id) && !DYNAMIC_ID_RE.test(id) && !DYNAMIC_IDS.has(id)
     );
     console.log(`${js} → ${html}: شناسه‌های ارجاع‌شده=${want.size} موجود=${have.size} گم‌شده=${missing.length}`);
     if (missing.length) {
@@ -37,7 +39,10 @@ for (const [html, js] of [['panel.html', 'js/panel.js'], ['admin.html', 'js/admi
 }
 
 // کلاس‌های CSS استفاده‌شده در HTML داشبوردها که در panel.css تعریف نشده‌اند
-const css = fs.readFileSync('css/panel.css', 'utf8') + fs.readFileSync('css/style.css', 'utf8');
+const css =
+    fs.readFileSync('css/panel.css', 'utf8') +
+    fs.readFileSync('css/style.css', 'utf8') +
+    fs.readFileSync('css/study.css', 'utf8');
 for (const html of ['panel.html', 'admin.html']) {
     const text = fs.readFileSync(html, 'utf8');
     const classes = new Set();

@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, follow">
+    <title>جزوهٔ چاپی کیس‌های بالینی | شارکوت</title>
+    <meta name="description" content="نسخهٔ چاپی سه کیس بالینی شارکوت؛ برای مرور روی کاغذ و PDF.">
+    <meta name="theme-color" content="#07161B">
+    <link rel="icon" href="img/favicon-32.png" sizes="32x32">
+    <link rel="icon" href="favicon.ico" sizes="any">
+    <link rel="preload" href="fonts/vazirmatn-arabic-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="css/style.css">
+    <style>
+        .booklet-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            justify-content: space-between;
+            padding: 14px 18px;
+            margin: 18px auto;
+            max-width: 900px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-lg);
+        }
+
+        .booklet {
+            max-width: 900px;
+            margin: 0 auto 60px;
+            padding: 0 18px;
+        }
+
+        .booklet-case {
+            margin-bottom: 34px;
+            padding-bottom: 18px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .booklet-case > h2 {
+            margin: 0 0 6px;
+            font-size: 1.2rem;
+            color: var(--accent-ink);
+        }
+
+        .booklet-item {
+            margin-top: 18px;
+        }
+
+        .booklet-item h3 {
+            margin: 0 0 8px;
+            font-size: 1.02rem;
+            color: var(--text-main);
+        }
+
+        .booklet-item .info-box,
+        .booklet-item .tip-box {
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            padding: 12px 14px;
+            margin: 10px 0;
+        }
+
+        .booklet-item ul {
+            padding-inline-start: 20px;
+            line-height: 1.95;
+        }
+
+        @media print {
+            .booklet-toolbar,
+            .site-header,
+            .site-footer,
+            footer,
+            .crumbs {
+                display: none !important;
+            }
+
+            body {
+                background: #FFFFFF !important;
+                color: #111827 !important;
+                font-size: 11pt;
+            }
+
+            .booklet {
+                max-width: none;
+                margin: 0;
+                padding: 0;
+            }
+
+            .booklet-case {
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+
+            .booklet-case > h2 {
+                color: #0F766E !important;
+                break-after: avoid;
+            }
+
+            .booklet-item {
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+
+            a {
+                color: #111827 !important;
+                text-decoration: none;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="booklet-toolbar">
+        <div>
+            <strong>📄 جزوهٔ چاپی کیس‌های بالینی</strong>
+            <p class="hint" style="margin: 4px 0 0">سه کیس کامل، آمادهٔ چاپ یا ذخیره به PDF.</p>
+        </div>
+        <div class="form-actions">
+            <button class="btn btn-primary" type="button" id="printBtn">🖨️ چاپ / ذخیرهٔ PDF</button>
+            <a class="btn btn-ghost" href="clinical-cases.html">بازگشت به کیس‌ها</a>
+        </div>
+    </div>
+
+    <main class="booklet" id="booklet" aria-live="polite">
+        <p class="empty-state" id="bookletStatus">در حال آماده‌سازی جزوه…</p>
+    </main>
+
+    <script src="js/config.js"></script>
+    <script src="js/supabase-lite.js"></script>
+    <script src="js/charcot-api.js"></script>
+    <script>
+        (function () {
+            'use strict';
+
+            var CASES = [
+                ['case-stroke.html', 'کیس ۱ — سکتهٔ مغزی حاد'],
+                ['case-acs.html', 'کیس ۲ — سندرم کرونری حاد'],
+                ['case-sepsis.html', 'کیس ۳ — سپسیس'],
+            ];
+
+            function $(id) {
+                return document.getElementById(id);
+            }
+
+            function esc(value) {
+                return String(value == null ? '' : value)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;');
+            }
+
+            function sanitize(html) {
+                // همان سیاست مجاز سمت مرورگر (فقط تگ‌های بی‌خطر)
+                var allowed = {
+                    p: 1, br: 1, hr: 1, strong: 1, b: 1, em: 1, i: 1, u: 1, small: 1,
+                    sup: 1, sub: 1, mark: 1, code: 1, pre: 1, blockquote: 1, ul: 1, ol: 1,
+                    li: 1, dl: 1, dt: 1, dd: 1, h2: 1, h3: 1, h4: 1, h5: 1, h6: 1,
+                    a: 1, span: 1, div: 1, section: 1, article: 1, aside: 1, figure: 1,
+                    figcaption: 1, img: 1, table: 1, caption: 1, thead: 1, tbody: 1,
+                    tfoot: 1, tr: 1, th: 1, td: 1, details: 1, summary: 1,
+                };
+                var attrs = {
+                    href: 1, src: 1, alt: 1, title: 1, class: 1, id: 1, rel: 1, target: 1,
+                    scope: 1, colspan: 1, rowspan: 1, dir: 1, lang: 1, width: 1, height: 1,
+                    loading: 1, start: 1, role: 1,
+                };
+                var template = document.createElement('template');
+                template.innerHTML = String(html || '');
+                var walk = function (node) {
+                    var children = Array.prototype.slice.call(node.childNodes || []);
+                    children.forEach(function (child) {
+                        if (child.nodeType === 1) {
+                            var tag = child.tagName.toLowerCase();
+                            if (!allowed[tag]) {
+                                var text = document.createTextNode(child.textContent || '');
+                                if (child.parentNode) child.parentNode.replaceChild(text, child);
+                                return;
+                            }
+                            Array.prototype.slice.call(child.attributes || []).forEach(function (attr) {
+                                if (!attrs[attr.name.toLowerCase()]) child.removeAttribute(attr.name);
+                                if (/^javascript:/i.test(String(attr.value || '').replace(/\s/g, ''))) {
+                                    child.removeAttribute(attr.name);
+                                }
+                            });
+                            walk(child);
+                        }
+                    });
+                };
+                walk(template.content || template);
+                return template.innerHTML;
+            }
+
+            function render(cases) {
+                var box = $('booklet');
+                if (!box) return;
+                box.innerHTML = '';
+                var any = false;
+                cases.forEach(function (entry) {
+                    if (!entry || !entry.items || !entry.items.length) return;
+                    any = true;
+                    var section = document.createElement('section');
+                    section.className = 'booklet-case';
+                    var title = document.createElement('h2');
+                    title.textContent = entry.title || entry.slug;
+                    section.appendChild(title);
+                    entry.items.forEach(function (item) {
+                        if (item.status && item.status !== 'published') return;
+                        var wrap = document.createElement('article');
+                        wrap.className = 'booklet-item';
+                        var heading = document.createElement('h3');
+                        heading.textContent = (item.icon ? item.icon + ' ' : '') + (item.title || item.item_key);
+                        wrap.appendChild(heading);
+                        var body = document.createElement('div');
+                        body.innerHTML = sanitize(item.body_html || '');
+                        wrap.appendChild(body);
+                        section.appendChild(wrap);
+                    });
+                    box.appendChild(section);
+                });
+                if (!any) {
+                    box.innerHTML =
+                        '<p class="empty-state">محتوای کیس‌ها پیدا نشد. اتصال اینترنت را بررسی کن یا صفحه را دوباره باز کن.</p>';
+                }
+                document.title = 'جزوهٔ چاپی کیس‌های بالینی | شارکوت';
+            }
+
+            function load() {
+                var api = window.CharcotAPI;
+                if (!api || !api.site || typeof api.site.content !== 'function') {
+                    $('bookletStatus').textContent = 'بارگذاری محتوا در دسترس نیست.';
+                    return;
+                }
+                Promise.all(
+                    CASES.map(function (pair) {
+                        return api.site
+                            .content(pair[0])
+                            .then(function (data) {
+                                return {
+                                    slug: pair[0],
+                                    title: (data && data.page && data.page.title) || pair[1],
+                                    items: (data && data.items) || [],
+                                };
+                            })
+                            .catch(function () {
+                                return null;
+                            });
+                    })
+                )
+                    .then(render)
+                    .catch(function () {
+                        $('bookletStatus').textContent = 'خواندن محتوا ممکن نشد.';
+                    });
+            }
+
+            var printBtn = $('printBtn');
+            if (printBtn) {
+                printBtn.addEventListener('click', function () {
+                    window.print();
+                });
+            }
+
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', load);
+            else load();
+        })();
+    </script>
+</body>
+</html>

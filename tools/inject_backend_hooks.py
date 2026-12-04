@@ -25,7 +25,7 @@ try:
 except Exception:
     pass
 
-SKIP_PAGES = {"admin.html", "panel.html", "404.html"}
+SKIP_PAGES = {"admin.html", "panel.html", "404.html", "whats-new.html", "print-cases.html"}
 MAIN_SCRIPT = '<script src="js/main.js"></script>'
 API_SCRIPT = '<script src="js/charcot-api.js"></script>'
 CONTENT_SCRIPT = '<script src="js/site-content.js"></script>'

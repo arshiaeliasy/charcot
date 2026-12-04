@@ -25,6 +25,7 @@ exclude:
   # --- داده و تنظیمات محرمانه ---
   - data
   - backup-charcot
+  - backups
   - .env
   - .env.example
   - .env.production.example
@@ -32,6 +33,11 @@ exclude:
   # --- اسکیمای دیتابیس فقط در Supabase اجرا می‌شود ---
   - supabase/schema.sql
   - supabase/schema-study.sql
+  - supabase/schema-review.sql
+  - supabase/schema-content.sql
+  - supabase/schema-engage.sql
+  - supabase/schema-reading.sql
+  - supabase/schema-analytics.sql
   # --- مستندات توسعه ---
   - README.md
   - BACKEND.md
@@ -41,6 +47,11 @@ exclude:
   - SETUP-SUPABASE.md
   - START-HERE.md
   - UPGRADE-V2.md
+  - UPGRADE-V3.md
+  - UPGRADE-V4.md
+  - UPGRADE-V5.md
+  - UPGRADE-V6.md
+  - UPGRADE-V7.md
   - UPLOAD-README.md
   - js/config.example.js
   - .vscode

@@ -29,11 +29,17 @@
         "seed:supabase": "node tools/make_supabase_seed.mjs",
         "supabase:config": "node tools/set-supabase-config.mjs",
         "check:live": "node tools/live_check.mjs",
-        "test:all": "node tools/server_test.mjs && node tools/security_test.mjs && node tools/api_contract_test.mjs && node tools/ui_consistency_test.mjs && node tools/panel_runtime_test.mjs && node tools/runtime_test.mjs && node tools/search_test.mjs && node tools/sync_test.mjs && node tools/supabase_api_test.mjs && node tools/study_test.mjs && node tools/study_ui_test.mjs",
+        "test:all": "node tools/server_test.mjs && node tools/security_test.mjs && node tools/api_contract_test.mjs && node tools/ui_consistency_test.mjs && node tools/panel_runtime_test.mjs && node tools/runtime_test.mjs && node tools/search_test.mjs && node tools/sync_test.mjs && node tools/supabase_api_test.mjs && node tools/study_test.mjs && node tools/review_test.mjs && node tools/content_test.mjs && node tools/engage_test.mjs && node tools/analytics_test.mjs && node tools/study_ui_test.mjs && node tools/a11y_test.mjs",
         "test:study": "node tools/study_test.mjs",
         "seed:study": "node tools/make_study_seed.mjs",
         "test:study:ui": "node tools/study_ui_test.mjs",
-        "test:search": "node tools/search_test.mjs"
+        "test:search": "node tools/search_test.mjs",
+        "test:review": "node tools/review_test.mjs",
+        "test:content": "node tools/content_test.mjs",
+        "test:engage": "node tools/engage_test.mjs",
+        "test:qr": "python tools/make_qr.py --pages",
+        "test:a11y": "node tools/a11y_test.mjs",
+        "test:analytics": "node tools/analytics_test.mjs"
     },
     "keywords": [
         "charcot",

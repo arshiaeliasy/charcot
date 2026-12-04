@@ -78,7 +78,7 @@ def main():
     problems = []
     pages = sorted(glob.glob("*.html"))
     # صفحهٔ ۴۰۴ عمداً noindex است؛ canonical و og برایش معنا ندارد
-    pages = [p for p in pages if p not in ("404.html",)]
+    pages = [p for p in pages if p not in ("404.html", "print-cases.html")]
     if not pages:
         print("هیچ فایل HTML پیدا نشد؛ از ریشهٔ پروژه اجرا کن.")
         return 1

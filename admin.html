@@ -111,6 +111,7 @@
         <button class="dash-tab active" type="button" role="tab" aria-selected="true" data-tab="overview" aria-controls="panel-overview" id="tab-overview">نمای کلی</button>
         <button class="dash-tab" type="button" role="tab" aria-selected="false" data-tab="content" aria-controls="panel-content" id="tab-content">محتوای بخش‌ها</button>
         <button class="dash-tab" type="button" role="tab" aria-selected="false" data-tab="study" aria-controls="panel-study" id="tab-study">محتوای یادگیری</button>
+        <button class="dash-tab" type="button" role="tab" aria-selected="false" data-tab="engage" aria-controls="panel-engage" id="tab-engage">تعامل کاربران</button>
         <button class="dash-tab" type="button" role="tab" aria-selected="false" data-tab="views" aria-controls="panel-views" id="tab-views">آمار بازدید</button>
         <button class="dash-tab" type="button" role="tab" aria-selected="false" data-tab="users" aria-controls="panel-users" id="tab-users">کاربران</button>
         <button class="dash-tab" type="button" role="tab" aria-selected="false" data-tab="settings" aria-controls="panel-settings" id="tab-settings">تنظیمات سایت</button>
@@ -214,6 +215,7 @@
                         </div>
                         <button class="btn btn-ghost btn-sm" type="button" id="reloadItemsBtn">به‌روزرسانی فهرست</button>
                         <button class="btn btn-primary btn-sm" type="button" id="addItemBtn">➕ افزودن مطلب تازه</button>
+                        <button class="btn btn-ghost btn-sm" type="button" id="bulkImportBtn">📥 افزودن گروهی از متن</button>
                         <button class="btn btn-ghost btn-sm" type="button" id="importBtn" hidden>⬇️ وارد کردن محتوای اولیه</button>
                     </div>
                     <div class="alert alert-info" id="contentNotice" role="status" hidden></div>
@@ -242,6 +244,11 @@
                         <div class="field">
                             <label for="pageDescInput">توضیح صفحه (زیر عنوان)</label>
                             <textarea id="pageDescInput" rows="2" maxlength="500"></textarea>
+                        </div>
+                        <div class="field">
+                            <label for="pagePublishAt">زمان انتشار صفحه (اختیاری)</label>
+                            <input type="datetime-local" id="pagePublishAt">
+                            <span class="hint">اگر زمانی در آینده بگذاری، کل این صفحه تا آن لحظه برای کاربران دیده نمی‌شود.</span>
                         </div>
                         <div class="form-actions">
                             <button class="btn btn-primary" type="submit" id="pageSaveBtn">ذخیرهٔ مشخصات صفحه</button>
@@ -373,6 +380,87 @@
             </div>
         </section>
 
+        <!-- ---------- تعامل کاربران ---------- -->
+        <section class="dash-panel hidden" role="tabpanel" id="panel-engage" aria-labelledby="tab-engage" data-panel="engage">
+            <div class="dash-card">
+                <div class="dash-card-head">
+                    <h2>🚩 گزارش‌های کاربران</h2>
+                    <div class="dash-card-actions">
+                        <select id="engageReportFilter" aria-label="فیلتر وضعیت گزارش">
+                            <option value="new" selected>تازه</option>
+                            <option value="">همه</option>
+                            <option value="seen">دیده‌شده</option>
+                            <option value="done">انجام‌شده</option>
+                            <option value="rejected">ردشده</option>
+                        </select>
+                        <button class="btn btn-ghost btn-sm" id="engageReloadBtn" type="button">🔄 بارگذاری دوباره</button>
+                    </div>
+                </div>
+                <div class="dash-card-body">
+                    <p class="notice" id="engageNotice" role="status" hidden></p>
+                    <p class="hint">کاربران از دکمهٔ «🚩 گزارش خطا» زیر هر مطلب، اشتباه علمی، غلط تایپی یا پیشنهادشان را می‌فرستند.</p>
+                    <div class="table-wrap" id="reportWrap" hidden>
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">تاریخ</th>
+                                    <th scope="col">بخش</th>
+                                    <th scope="col">نوع</th>
+                                    <th scope="col">متن</th>
+                                    <th scope="col">تماس</th>
+                                    <th scope="col">عملیات</th>
+                                </tr>
+                            </thead>
+                            <tbody id="reportBody"></tbody>
+                        </table>
+                    </div>
+                    <p class="empty-state" id="reportEmpty" hidden>گزارشی با این وضعیت وجود ندارد.</p>
+                </div>
+            </div>
+
+            <div class="dash-card">
+                <div class="dash-card-head">
+                    <h2>❓ پرسش‌های کاربران</h2>
+                    <div class="dash-card-actions">
+                        <select id="engageQnaFilter" aria-label="فیلتر وضعیت پرسش">
+                            <option value="pending" selected>در انتظار تأیید</option>
+                            <option value="">همه</option>
+                            <option value="approved">تأییدشده</option>
+                            <option value="rejected">ردشده</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="dash-card-body">
+                    <p class="hint">پرسش‌ها تا وقتی پاسخ ندهی و تأیید نکنی، برای کاربران دیده نمی‌شوند.</p>
+                    <div id="qnaList" class="revision-list"></div>
+                    <p class="empty-state" id="qnaEmpty" hidden>پرسشی با این وضعیت وجود ندارد.</p>
+                </div>
+            </div>
+
+            <div class="dash-card">
+                <div class="dash-card-head">
+                    <h2>⭐ امتیاز مفیدبودن مطالب</h2>
+                </div>
+                <div class="dash-card-body">
+                    <p class="hint">کم‌امتیازترین مطالب اول فهرست می‌آیند؛ همان‌ها را اول بازبینی کن.</p>
+                    <div class="table-wrap" id="ratingWrap" hidden>
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">بخش</th>
+                                    <th scope="col">مطلب</th>
+                                    <th scope="col">میانگین</th>
+                                    <th scope="col">تعداد رأی</th>
+                                </tr>
+                            </thead>
+                            <tbody id="ratingBody"></tbody>
+                        </table>
+                    </div>
+                    <p class="empty-state" id="ratingEmpty" hidden>هنوز کسی به مطالب امتیاز نداده است.</p>
+                </div>
+            </div>
+        </section>
+
         <!-- ---------- آمار بازدید ---------- -->
         <section class="dash-panel hidden" role="tabpanel" id="panel-views" aria-labelledby="tab-views" data-panel="views">
             <div class="dash-card">
@@ -386,7 +474,7 @@
                     <div class="table-wrap" id="viewsPagesWrap" hidden>
                         <table class="data-table">
                             <thead>
-                                <tr><th scope="col">صفحه</th><th scope="col">بازدید</th></tr>
+                                <tr><th scope="col">صفحه</th><th scope="col">بازدید</th><th scope="col">میانگین زمان</th></tr>
                             </thead>
                             <tbody id="viewsPagesBody"></tbody>
                         </table>
@@ -394,7 +482,23 @@
                     <p class="empty-state" id="viewsEmpty" hidden>هنوز بازدیدی ثبت نشده است. آمار از اولین بازدید کاربران پس از فعال‌سازی جمع می‌شود.</p>
                     <h3 class="sub-title">روند روزانه</h3>
                     <div id="viewsSeries"></div>
-                    <p class="hint">آمار بدون هیچ دادهٔ شخصی، بدون کوکی و بدون سرویس خارجی ثبت می‌شود؛ فقط شمار بازدید هر صفحه و هر روز.</p>
+                    <p class="hint">آمار بدون هیچ دادهٔ شخصی، بدون کوکی و بدون سرویس خارجی ثبت می‌شود؛ فقط شمار بازدید و مجموع زمان ماندن هر صفحه.</p>
+
+                    <h3 class="sub-title">نرخ پاسخ درست در آزمون‌ها (همهٔ اعضا)</h3>
+                    <div class="table-wrap" id="viewsQuizWrap" hidden>
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">بخش</th>
+                                    <th scope="col">پاسخ‌ها</th>
+                                    <th scope="col">درست</th>
+                                    <th scope="col">درصد</th>
+                                </tr>
+                            </thead>
+                            <tbody id="viewsQuizBody"></tbody>
+                        </table>
+                    </div>
+                    <p class="empty-state" id="viewsQuizEmpty" hidden>هنوز آزمونی در سایت داده نشده است.</p>
                 </div>
             </div>
         </section>
@@ -706,6 +810,16 @@
                     <input type="text" id="itemSubtitle" maxlength="300">
                 </div>
                 <div class="field">
+                    <label for="itemSummary">خلاصهٔ یک‌خطی (برای «حالت مرور سریع»)</label>
+                    <input type="text" id="itemSummary" maxlength="500" placeholder="در یک جمله بگو این مطلب چه چیزی یاد می‌دهد">
+                    <span class="hint">اگر خالی بگذاری، سایت جملهٔ اول متن را به‌عنوان خلاصه نشان می‌دهد.</span>
+                </div>
+                <div class="field">
+                    <label for="itemPublishAt">زمان انتشار (اختیاری)</label>
+                    <input type="datetime-local" id="itemPublishAt">
+                    <span class="hint">خالی بگذاری، همین حالا منتشر می‌شود. اگر زمانی در آینده بگذاری، مطلب تا آن لحظه در سایت دیده نمی‌شود.</span>
+                </div>
+                <div class="field">
                     <label for="itemBody">متن مطلب (HTML مجاز: p، ul، li، strong، a، div با کلاس‌های tip-box، info-box، chip-row)</label>
                     <div class="editor">
                         <div class="editor-toolbar" id="itemToolbar">
@@ -725,6 +839,23 @@
                         <div class="editor-preview" id="itemPreview" hidden></div>
                     </div>
                 </div>
+                <div class="field">
+                    <label for="itemFile">افزودن عکس یا PDF (حداکثر ۱۰ مگابایت)</label>
+                    <div class="form-actions">
+                        <input type="file" id="itemFile" accept="image/png,image/jpeg,image/webp,image/gif,application/pdf">
+                        <button class="btn btn-ghost btn-sm" type="button" id="itemUploadBtn">⬆️ آپلود و درج در متن</button>
+                        <button class="btn btn-ghost btn-sm" type="button" id="itemMediaBtn">🖼️ فایل‌های آپلودشده</button>
+                    </div>
+                    <div id="itemMediaList" class="media-list" hidden></div>
+                </div>
+                <div class="field">
+                    <label>تاریخچهٔ ویرایش</label>
+                    <div class="form-actions">
+                        <button class="btn btn-ghost btn-sm" type="button" id="itemRevisionsBtn">🕘 نمایش نسخه‌های قبلی</button>
+                    </div>
+                    <div id="itemRevisions" class="revision-list" hidden></div>
+                </div>
+                <p class="hint" id="itemDraftHint" hidden></p>
                 <p class="hint" id="itemModalHint"></p>
                 <div class="alert alert-info" id="itemNotice" role="status" hidden></div>
             </form>
@@ -808,6 +939,50 @@
         <div class="modal-foot">
             <button class="btn btn-primary" id="studyModalSave" type="button">💾 ذخیره</button>
             <button class="btn btn-ghost" id="studyModalCancel" type="button">انصراف</button>
+        </div>
+    </div>
+</div>
+
+<!-- ============ مودال افزودن گروهی از متن ============ -->
+<div class="modal-backdrop" id="bulkModal" hidden>
+    <div class="modal-box modal-lg" role="dialog" aria-modal="true" aria-labelledby="bulkModalTitle">
+        <div class="modal-head">
+            <h2 id="bulkModalTitle">📥 افزودن گروهی مطلب از متن آماده</h2>
+            <button class="btn btn-ghost btn-sm" type="button" id="bulkCloseBtn" aria-label="بستن">✕</button>
+        </div>
+        <div class="modal-body">
+            <p class="hint">
+                متن تلگرام یا Word را اینجا پیست کن. هر خطی که با <code>##</code> شروع شود، تیتر یک مطلب تازه است و
+                متن‌های زیرش تا تیتر بعدی، بدنهٔ همان مطلب می‌شود. خط‌هایی که با <code>-</code> شروع شوند، فهرست می‌شوند.
+            </p>
+            <div class="field">
+                <label for="bulkText">متن آماده</label>
+                <textarea id="bulkText" rows="12" spellcheck="false" placeholder="## عنوان مطلب اول&#10;متن مطلب...&#10;- نکتهٔ اول&#10;- نکتهٔ دوم&#10;&#10;## عنوان مطلب دوم&#10;متن مطلب..."></textarea>
+            </div>
+            <div class="form-grid form-grid-2">
+                <div class="field">
+                    <label for="bulkStatus">وضعیت مطلب‌های تازه</label>
+                    <select id="bulkStatus">
+                        <option value="published">منتشرشده</option>
+                        <option value="hidden">پنهان</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="bulkLevel">سطح تیتر</label>
+                    <select id="bulkLevel">
+                        <option value="3" selected>تیتر ۳</option>
+                        <option value="2">تیتر ۲</option>
+                        <option value="4">تیتر ۴</option>
+                    </select>
+                </div>
+            </div>
+            <div class="alert alert-info" id="bulkNotice" role="status" hidden></div>
+            <div id="bulkPreview" class="bulk-preview" hidden></div>
+        </div>
+        <div class="modal-foot">
+            <button class="btn btn-ghost" type="button" id="bulkPreviewBtn">👁 پیش‌نمایش</button>
+            <button class="btn btn-primary" type="button" id="bulkSaveBtn">➕ افزودن به این صفحه</button>
+            <button class="btn btn-ghost" type="button" id="bulkCancelBtn">انصراف</button>
         </div>
     </div>
 </div>

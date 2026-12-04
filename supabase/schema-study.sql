@@ -312,6 +312,7 @@ begin
 end;
 $$;
 grant execute on function public.submit_answer(uuid, integer) to authenticated;
+revoke all on function public.submit_answer(uuid, integer) from public, anon;
 
 -- خلاصهٔ پیشرفت هر صفحه برای عضو جاری
 create or replace function public.study_summary()
@@ -333,6 +334,7 @@ as $$
      group by p.slug;
 $$;
 grant execute on function public.study_summary() to authenticated;
+revoke all on function public.study_summary() from public, anon;
 
 -- فهرست سؤال‌ها همراه کلید (فقط ادمین)
 create or replace function public.admin_quiz_list(p_page text default null)

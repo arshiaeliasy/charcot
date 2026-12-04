@@ -37,9 +37,11 @@ PROBLEMS = []
 NOTES = []
 # صفحه‌های داخلی (داشبورد) که قالب عمومی سایت را ندارند
 INTERNAL = {"admin.html", "panel.html"}
+# صفحه‌هایی که قالب عمومی سایت را ندارند و اصلاً بررسی نمی‌شوند
+EXEMPT = {"print-cases.html"}
 # صفحهٔ ۴۰۴ قالبی مثل صفحه‌های عمومی دارد ولی عمداً noindex است و JSON-LD ندارد
 NO_JSONLD = {"404.html"}
-all_pages = sorted(p for p in glob.glob("*.html") if not p.startswith("_"))
+all_pages = sorted(p for p in glob.glob("*.html") if not p.startswith("_") and p not in EXEMPT)
 pages = [p for p in all_pages if p not in INTERNAL]
 
 
@@ -129,7 +131,8 @@ NOTES.append("JSON-LD: %s" % ", ".join("%s×%d" % (k, v) for k, v in sorted(type
 
 # ---------- ۵) منوی اصلی ----------
 NAV = ["basic-sciences.html", "pathophysiology.html", "externship.html", "pre-internship.html",
-       "internship.html", "clinical-cases.html", "clinical-notes.html", "about-us.html"]
+       "internship.html", "clinical-cases.html", "clinical-notes.html", "whats-new.html",
+       "about-us.html"]
 for f in pages:
     nav = block(read(f), 'class="main-nav"', "</nav>")
     hrefs = re.findall(r'href="([^"]+)"', nav)

@@ -30,7 +30,17 @@ class Elem {
         this.children = [];
         this.parentNode = null;
         this.listeners = {};
-        this.style = {};
+        this.style = {
+            setProperty(key, value) {
+                this[key] = value;
+            },
+            removeProperty(key) {
+                delete this[key];
+            },
+            getPropertyValue(key) {
+                return this[key] || '';
+            },
+        };
         this.hidden = false;
         this.disabled = false;
         this.value = '';
@@ -66,6 +76,21 @@ class Elem {
 
     get innerHTML() {
         return this._html || '';
+    }
+
+    set textContent(value) {
+        this._text = String(value === undefined || value === null ? '' : value);
+        this.children = [];
+    }
+
+    get textContent() {
+        if (this.children.length) {
+            return this.children
+                .map((child) => child.textContent)
+                .filter(Boolean)
+                .join(' ');
+        }
+        return this._text || '';
     }
 
     setAttribute(key, value) {
@@ -135,6 +160,10 @@ class Elem {
     }
 
     focus() {}
+
+    getBoundingClientRect() {
+        return { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 };
+    }
 
     contains(node) {
         if (node === this) return true;
@@ -407,7 +436,12 @@ const actionRows = body.querySelectorAll('.st-item-actions');
 report.ok('برای هر مطلب نشانگر خوانده‌شدن اضافه شد', dots.length === itemIds.length, dots.length + '/' + itemIds.length);
 report.ok('برای هر مطلب ردیف دکمه‌ها اضافه شد', actionRows.length === itemIds.length, actionRows.length + '/' + itemIds.length);
 const firstRowButtons = actionRows[0].querySelectorAll('.st-chip');
-report.ok('سه دکمه روی هر مطلب هست', firstRowButtons.length === 3, firstRowButtons.map((b) => b.textContent).join(' | '));
+const firstRowLabels = firstRowButtons.map((btn) => btn.textContent);
+report.ok('دکمه‌های هر مطلب ساخته شدند', firstRowButtons.length >= 4, firstRowLabels.join(' | '));
+report.ok('دکمهٔ «خواندم» هست', firstRowLabels.some((text) => text.includes('خواند')));
+report.ok('دکمهٔ «یادداشت» هست', firstRowLabels.some((text) => text.includes('یادداشت')));
+report.ok('دکمهٔ «اشتراک» هست', firstRowLabels.some((text) => text.includes('اشتراک')));
+report.ok('دکمهٔ «کپی لینک» هست', firstRowLabels.some((text) => text.includes('کپی لینک')));
 
 report.ok(
     'مطلب خوانده‌شده از قبل، نشانه‌دار شده است',
@@ -443,6 +477,58 @@ report.group('قدم بعدی و مطالب مرتبط');
 await new Promise((resolve) => setTimeout(resolve, 60));
 report.ok('بخش «مطالب مرتبط» ساخته شد', !!body.querySelector('#stRelated'));
 report.ok('بخش «قدم بعدی» ساخته شد', !!body.querySelector('#stNext'));
+
+report.group('ابزارهای راحتی مطالعه');
+const readTools = body.querySelector('#stReadTools');
+report.ok('نوار ابزار مطالعه ساخته شد', !!readTools);
+const toolChips = readTools ? readTools.querySelectorAll('.st-chip') : [];
+report.ok(
+    'دکمه‌های تمرکز/فونت/مرور/خواندن هست',
+    toolChips.length >= 5,
+    toolChips.map((chip) => chip.textContent).join(' | ')
+);
+
+const keyEvent = (key) => ({
+    key,
+    target: { tagName: 'BODY' },
+    preventDefault() {},
+    stopPropagation() {},
+    ctrlKey: false,
+    metaKey: false,
+    altKey: false,
+});
+const pressKey = (key) => {
+    (documentListeners.keydown || []).forEach((fn) => fn(keyEvent(key)));
+};
+
+const focusChip = toolChips.find((chip) => chip.textContent.includes('تمرکز'));
+focusChip.fire('click');
+report.ok('حالت تمرکز با دکمه روشن می‌شود', document.body.classList.contains('st-focus'));
+focusChip.fire('click');
+report.ok('حالت تمرکز با دکمه خاموش می‌شود', !document.body.classList.contains('st-focus'));
+
+const reviewChip = toolChips.find((chip) => chip.textContent.includes('مرور'));
+reviewChip.fire('click');
+report.ok('حالت مرور سریع روشن می‌شود', document.body.classList.contains('st-review'));
+const summaries = body.querySelectorAll('.st-item-summary');
+report.ok('برای هر مطلب خلاصه ساخته شد', summaries.length === itemIds.length, summaries.length + '/' + itemIds.length);
+report.ok(
+    'خلاصه متن دارد',
+    summaries[0] && String(summaries[0].textContent).length > 8,
+    summaries[0] && String(summaries[0].textContent).slice(0, 40)
+);
+reviewChip.fire('click');
+report.ok('حالت مرور سریع خاموش می‌شود', !document.body.classList.contains('st-review'));
+
+pressKey('f');
+report.ok('میان‌بر F حالت تمرکز را روشن می‌کند', document.body.classList.contains('st-focus'));
+pressKey('f');
+report.ok('میان‌بر F دوباره خاموش می‌کند', !document.body.classList.contains('st-focus'));
+
+pressKey('?');
+report.ok('میان‌بر ? راهنمای میان‌برها را باز می‌کند', !!body.querySelector('.st-keys'));
+pressKey('Escape');
+report.ok('کلید Esc پنجره را می‌بندد', !body.querySelector('.st-modal'));
 
 const passed = report.summary();
 process.exit(passed ? 0 : 1);
