@@ -1,0 +1,104 @@
+# ============================================================
+#  شارکوت | Charcot — پشتیبان خودکار هفتگی
+# ------------------------------------------------------------
+#  هر هفته محتوای عمومی سایت (صفحه‌ها، مطلب‌ها، تنظیمات، سؤال‌ها،
+#  فلش‌کارت‌ها، واژه‌نامه) را از Supabase می‌خواند و به‌صورت یک فایل
+#  JSON در پوشهٔ backups/ ذخیره و کامیت می‌کند.
+#
+#  چرا؟ اگر روزی چیزی خراب شد، نسخهٔ تاریخ‌دار در مخزن داری.
+#  نکته: فقط دادهٔ عمومی (همان چیزی که سایت نشان می‌دهد) پشتیبان
+#  می‌شود؛ ایمیل و اطلاعات اعضا هرگز خوانده یا ذخیره نمی‌شود.
+# ============================================================
+name: پشتیبان هفتگی محتوا
+
+on:
+  schedule:
+    - cron: '30 2 * * 5' # هر جمعه ساعت ۰۲:۳۰ UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  backup:
+    name: گرفتن نسخهٔ پشتیبان
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: دریافت مخزن
+        uses: actions/checkout@v4
+
+      - name: خواندن محتوا از Supabase
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+
+          const source = fs.readFileSync('js/config.js', 'utf8');
+          const url = (source.match(/url:\s*['"]([^'"]+)['"]/) || [])[1];
+          const key = (source.match(/anonKey:\s*['"]([^'"]+)['"]/) || [])[1];
+          if (!url || !key) {
+              console.error('آدرس یا کلید Supabase در js/config.js پیدا نشد.');
+              process.exit(1);
+          }
+
+          const base = url.replace(/\/+$/, '');
+          const headers = { apikey: key, Authorization: 'Bearer ' + key };
+          const tables = [
+              'content_pages',
+              'content_items',
+              'site_settings',
+              'quiz_questions',
+              'flashcards',
+              'glossary',
+          ];
+
+          (async () => {
+              const out = { generated_at: new Date().toISOString(), tables: {} };
+              for (const table of tables) {
+                  const res = await fetch(base + '/rest/v1/' + table + '?select=*', { headers });
+                  if (!res.ok) {
+                      console.error('خطا در خواندن ' + table + ': ' + res.status);
+                      process.exit(1);
+                  }
+                  out.tables[table] = await res.json();
+                  console.log(table + ': ' + out.tables[table].length + ' ردیف');
+              }
+
+              const dir = 'backups';
+              fs.mkdirSync(dir, { recursive: true });
+              const today = new Date().toISOString().slice(0, 10);
+              const file = path.join(dir, 'charcot-' + today + '.json');
+              fs.writeFileSync(file, JSON.stringify(out, null, 2) + '\n', 'utf8');
+              fs.writeFileSync(path.join(dir, 'latest.json'), JSON.stringify(out, null, 2) + '\n', 'utf8');
+              console.log('نوشته شد: ' + file);
+
+              // فقط ۸ نسخهٔ آخر نگه داشته می‌شود
+              const files = fs
+                  .readdirSync(dir)
+                  .filter((name) => /^charcot-\d{4}-\d{2}-\d{2}\.json$/.test(name))
+                  .sort();
+              while (files.length > 8) {
+                  const old = files.shift();
+                  fs.unlinkSync(path.join(dir, old));
+                  console.log('نسخهٔ قدیمی حذف شد: ' + old);
+              }
+          })().catch((error) => {
+              console.error('پشتیبان‌گیری ناموفق:', error.message);
+              process.exit(1);
+          });
+          NODE
+
+      - name: ذخیره در مخزن
+        shell: bash
+        run: |
+          git config user.name "charcot-backup"
+          git config user.email "backup@charcot.local"
+          git add backups
+          if git diff --cached --quiet; then
+            echo "تغییری برای ذخیره نیست."
+            exit 0
+          fi
+          git commit -m "پشتیبان خودکار محتوا ($(date -u +%Y-%m-%d))"
+          git push
