@@ -1180,7 +1180,25 @@
                     })
                     .then(function (data) {
                         var pages = data.pages || [];
-                        var items = data.items || [];
+                        var items = (data.items || []).map(function (item) {
+                            // در فایل‌های قدیمی این ستون ۰/۱ است؛ اینجا به boolean تبدیل می‌شود
+                            var edited = item.edited === true || item.edited === 1 || item.edited === '1' || item.edited === 'true';
+                            return {
+                                page_slug: item.page_slug,
+                                item_key: item.item_key,
+                                kind: item.kind || 'accordion',
+                                level: Number(item.level) || 3,
+                                ordinal: Number(item.ordinal) || 0,
+                                title: item.title,
+                                icon: item.icon || '',
+                                subtitle: item.subtitle || '',
+                                body_html: item.body_html || '',
+                                sort_order: Number(item.sort_order) || 0,
+                                status: item.status === 'hidden' ? 'hidden' : 'published',
+                                origin: item.origin === 'admin' ? 'admin' : 'static',
+                                edited: edited,
+                            };
+                        });
                         var settings = data.settings || [];
                         var chain = Promise.resolve();
                         var done = 0;
